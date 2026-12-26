@@ -1,0 +1,20 @@
+{
+  "municipality.geojson": {
+    "name": "Limite do Município do Rio de Janeiro",
+    "url": "https://www.arcgis.com/home/item.html?id=3cd6efde472441aaa6c1ad25075190e1",
+    "credit": "Prefeitura da Cidade do Rio de Janeiro (IPP/Data.Rio)",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "retrieved": "2026-12-25",
+    "changes": "Contornos simplificados"
+  },
+  "neighborhoods.geojson": {
+    "name": "Limite de Bairros",
+    "url": "https://www.arcgis.com/home/item.html?id=dc94b29fc3594a5bb4d297bee0c9a3f2",
+    "credit": "Prefeitura da Cidade do Rio de Janeiro (IPP/Data.Rio)",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "retrieved": "2026-12-25",
+    "changes": "Contornos simplificados"
+  }
+}

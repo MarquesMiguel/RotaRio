@@ -4,7 +4,9 @@ version = "0.1.0"
 description = "Exposure to recorded shootings along Rio de Janeiro bus lines"
 readme = "README.md"
 requires-python = ">=3.14"
-dependencies = []
+dependencies = [
+    "geopandas>=1.2.1",
+]
 
 [build-system]
 requires = ["uv_build>=0.11.27,<0.12.0"]
