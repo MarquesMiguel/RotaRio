@@ -6,6 +6,7 @@ Expected values are the approved cases (S, T, R and P numbers) or sums done by h
 import csv
 import json
 import logging
+from itertools import pairwise
 from pathlib import Path
 
 import pytest
@@ -519,3 +520,99 @@ def test_case_8_coordinates_reach_the_http_answer(client):
         [stop] = [row for row in stops if row["name"] == found[end]["stop"]]
         expected = {"lat": float(stop["lat"]), "lon": float(stop["lon"])}
         assert found[f"{end}_at"] == expected
+
+
+# Route: the stretch of the line's path between the two stops
+
+
+def assert_route(found, *corners):
+    """Check that the route runs through these positions on the street, in this order.
+
+    With the ends, the extremes and the length all right, there is no room left for a
+    detour or a step back.
+    """
+    points = [TO_METRES.transform(lon, lat) for lat, lon in found["route"]]
+    street = [east - EAST for east, _ in points]
+    legs = [abs(b - a) for a, b in pairwise(corners)]
+    length = sum(abs(b - a) for a, b in pairwise(street))
+    assert all(north == pytest.approx(NORTH, abs=5) for _, north in points)
+    assert street[0] == pytest.approx(corners[0], abs=15)
+    assert street[-1] == pytest.approx(corners[-1], abs=15)
+    assert min(street) == pytest.approx(min(corners), abs=15)
+    assert max(street) == pytest.approx(max(corners), abs=15)
+    assert length == pytest.approx(sum(legs), abs=30 * len(legs))
+
+
+def test_route_goes_from_stop_to_stop_and_no_further(tmp_path):
+    # The bus metres (5200) are more than the 4700 m of path between the stops, so
+    # measuring them from the boarding stop would overshoot the alighting stop.
+    trip = [(-2000, 0), (100, 2100), (4800, 7300), (8000, 10500)]
+    path = [-2000, 1000, 3000, 8000]
+    result = find(tmp_path, line("100", (trip, DAY), path=path))
+    [found] = json.loads(json.dumps(result))["lines"]
+    assert (found["board_at"], found["alight_at"]) == (position(100), position(4800))
+    assert found["bus_m"] == metres(5200)
+    assert_route(found, 100, 4800)
+    for pair in found["route"]:
+        assert pair == [round(value, 5) for value in pair]
+
+
+@pytest.mark.parametrize(
+    ("trip", "path", "to", "bus_m", "corners"),
+    [
+        # Way out: 0 is passed at 1000 and 9000 m of the path, 2000 at 3000 and 7000 m.
+        (
+            [(-1000, 0), (0, 1000), (2000, 3000), (4000, 5000)]
+            + [(2000, 7000), (0, 9000), (-1000, 10000)],
+            [-1000, 4000, -1000],
+            2000,
+            2000,
+            (0, 2000),
+        ),
+        # Same path and points, but the bus only calls at 2000 on the way back.
+        (
+            [(-1000, 0), (0, 1000), (4000, 5000), (2000, 7000), (-1000, 10000)],
+            [-1000, 4000, -1000],
+            2000,
+            6000,
+            (0, 4000, 2000),
+        ),
+        # Way back: 0 is passed at 3000 and 7000 m of the path, -2000 at 1000 and 9000 m.
+        (
+            [(-3000, 0), (-2000, 1000), (0, 3000), (2000, 5000)]
+            + [(0, 7000), (-2000, 9000), (-3000, 10000)],
+            [-3000, 2000, -3000],
+            -2000,
+            2000,
+            (0, -2000),
+        ),
+    ],
+    ids=["way out", "past the turn", "way back"],
+)
+def test_route_uses_the_right_pass_of_a_repeated_street(
+    tmp_path, trip, path, to, bus_m, corners
+):
+    [found] = find(tmp_path, line("100", (trip, DAY), path=path), to=to)["lines"]
+    assert (found["board_at"], found["alight_at"]) == (position(0), position(to))
+    assert found["bus_m"] == metres(bus_m)
+    assert_route(found, *corners)
+
+
+@pytest.mark.parametrize(
+    ("origin", "to", "headsign", "corners"),
+    [(0, 5000, "Centro", (100, 4900)), (5000, 0, "Bairro", (4800, 200))],
+    ids=["there", "back"],
+)
+def test_route_follows_the_direction_of_the_trip(
+    tmp_path, origin, to, headsign, corners
+):
+    there = ([(-1000, 0), (100, 1100), (4900, 5900), (6000, 7000)], DAY)
+    back = ([(6000, 0), (4800, 1200), (200, 5800), (-1000, 7000)], DAY)
+    network = build(
+        tmp_path,
+        line("100", there, destination="Centro"),
+        line("100", back, destination="Bairro", direction=1),
+    )
+    [found] = search(network, place(origin), place(to), "10:00")["lines"]
+    assert found["destination"] == headsign
+    assert_route(found, *corners)

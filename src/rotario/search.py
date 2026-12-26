@@ -7,9 +7,10 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 from pyproj import Transformer
-from shapely import Point
+from shapely import LineString, Point, get_coordinates
+from shapely.ops import substring
 
-from rotario.lines import DAY_MIN, MAX_GAP_MIN, join, length
+from rotario.lines import DAY_MIN, MAX_GAP_MIN, NEAR_M, STEP_M, join, length
 from rotario.published import METRIC_CRS
 
 SHORT_WALK_M = 400
@@ -24,6 +25,7 @@ ORDER_BEYOND_LIMIT = "Menor caminhada"
 TYPES = {"regular": "", "brt": "BRT", "frescao": "Executivo"}  # same as in lines.js
 
 to_meters = Transformer.from_crs(4326, METRIC_CRS, always_xy=True).transform
+to_degrees = Transformer.from_crs(METRIC_CRS, 4326, always_xy=True).transform
 
 
 class StopList(NamedTuple):
@@ -34,6 +36,7 @@ class StopList(NamedTuple):
     y: np.ndarray
     meters: np.ndarray
     windows: list  # minutes when buses leave the first stop: (start, end)
+    path: LineString
 
 
 class Service(NamedTuple):
@@ -106,7 +109,7 @@ def load_network(folder):
         distance = group["meters"].max()
         path = min(paths[key], key=lambda path: abs(path.geometry.length - distance))
         stop_lists[key].append(
-            StopList(path.destination, *columns, windows[*key, pattern])
+            StopList(path.destination, *columns, windows[*key, pattern], path.geometry)
         )
     services = [Service(names[key], found) for key, found in stop_lists.items()]
     return Network(services, unchecked, places)
@@ -141,6 +144,36 @@ def calls_at(stops, stop_ids):
     """Tell whether a list has both stops, in this order."""
     board, alight = (np.flatnonzero(stops.ids == stop) for stop in stop_ids)
     return len(board) > 0 and len(alight) > 0 and board[0] < alight[-1]
+
+
+def passes(path, stop):
+    """Return how far along the path, in meters, each time it goes by the stop."""
+    corners = get_coordinates(path)
+    along = np.append(0, np.hypot(*np.diff(corners, axis=0).T).cumsum())
+    positions = np.append(np.arange(0, along[-1], STEP_M), along[-1])
+    x, y = (np.interp(positions, along, column) for column in corners.T)
+    distance = np.hypot(x - stop.x, y - stop.y)
+    near = np.flatnonzero(distance <= max(NEAR_M, distance.min()) + STEP_M / 2)
+    each = np.split(near, np.flatnonzero(np.diff(near) > 1) + 1)
+    return [positions[pass_[distance[pass_].argmin()]] for pass_ in each]
+
+
+def route(path, board, alight, bus_m):
+    """Return the part of the path between two stops, as [lat, lon] points.
+
+    When the path goes by a stop more than once, choose what best fits the bus distance.
+    """
+    options = [
+        (abs(end - start - bus_m), start, end)
+        for start in passes(path, board)
+        for end in passes(path, alight)
+        if start < end
+    ]
+    if not options:
+        return []
+    _, start, end = min(options)
+    lon, lat = to_degrees(*get_coordinates(substring(path, start, end)).T)
+    return np.column_stack([lat, lon]).round(5).tolist()
 
 
 def is_running(window, now):
@@ -185,7 +218,7 @@ def find(services, origin, destination, now, limit, walk_weight):
             current = [window for window in windows if is_running(window, now)]
             if current:
                 if service.name not in best or trip < best[service.name][0]:
-                    option = (trip, service.name, stops.destination, current[0])
+                    option = (trip, service.name, stops, current[0])
                     best[service.name] = option
                 break
     return best
@@ -206,6 +239,13 @@ def search(network, origin, destination, time):
     if not limit:
         found = found[:1]
 
+    def route_of(trip, stops):
+        board, alight = (
+            Point(to_meters(network.places[stop]["lon"], network.places[stop]["lat"]))
+            for stop in trip.stop_ids
+        )
+        return route(stops.path, board, alight, trip.bus_m)
+
     names = {name for _, name, _, _ in found}
     unchecked = {
         name
@@ -219,16 +259,17 @@ def search(network, origin, destination, time):
         "lines": [
             {
                 "name": name,
-                "destination": destination,
+                "destination": stops.destination,
                 **departures(window, now),
                 "long_walk": bool(max(trip.walk_from_m, trip.walk_to_m) > SHORT_WALK_M),
                 "board": {"stop": trip.board, "walk_m": round(trip.walk_from_m)},
                 "alight": {"stop": trip.alight, "walk_m": round(trip.walk_to_m)},
                 "board_at": network.places[trip.stop_ids[0]],
                 "alight_at": network.places[trip.stop_ids[1]],
+                "route": route_of(trip, stops),
                 "bus_m": int(trip.bus_m),
             }
-            for trip, name, destination, window in found
+            for trip, name, stops, window in found
         ],
         "unchecked_lines": sorted(unchecked - names),
     }

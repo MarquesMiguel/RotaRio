@@ -34,7 +34,10 @@
   #go:disabled { opacity: .5; }
   .note, #credits { font-size: .8rem; color: #4a5663; }
   #credits { padding-bottom: 12px; }
-  .badge { display: inline-block; margin-left: 8px; padding: 2px 8px; font-size: .8rem; background: #fbe3a6; border-radius: 6px; }
+  li i { display: inline-block; width: 22px; margin-right: 8px; vertical-align: middle; }
+  .shortest { font-weight: 600; background: #ffc400; border-color: #ffc400; }
+  .shortest::before { border-top-color: #ffc400 !important; }
+  .badge { display: inline-block; margin-left: 8px; padding: 2px 8px; font-size: .8rem; background: #ffc400; border-radius: 6px; }
   #legend { display: flex; flex-wrap: wrap; gap: 2px 16px; }
   #legend span { display: flex; align-items: center; gap: 6px; }
   #legend i { width: 22px; }
@@ -102,7 +105,10 @@ const DIRECTION_STYLES = [
   { color: "#f2a900", weight: 8 },
   { color: "#12305c", weight: 3 },
 ];
-const TRIP_STYLE = { stroke: true, color: "#12305c", weight: 5, opacity: 0.9 };
+const SHORTEST_COLOR = "#ffc400";
+// No red or green: they would look like "dangerous" and "safe".
+const ROUTE_COLORS = ["#1f6fd6", "#c2338f", "#8a5a2b", "#0097c4", "#7a3fb0", "#475569"];
+const OUTLINE_COLOR = "#1c2733";
 const BACKGROUND_STYLE = { stroke: true, color: "#6b7785", weight: 1, opacity: 0.4 };
 const TAP_PX = 15;
 const ROUGH_LOCATION_M = 400; // same as the limit for a short walk in the search
@@ -158,6 +164,13 @@ function distance(meters) {
   return `${(meters / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`;
 }
 
+/** A short stroke in the color that a line has on the map. */
+function stroke(color, weight) {
+  const line = element("i");
+  line.style.borderTop = `${weight}px solid ${color}`;
+  return line;
+}
+
 /** Describe a line of the search as an item of the list. */
 function describe(line, isShortest) {
   const stop = ({ stop, walk_m }) =>
@@ -193,9 +206,7 @@ function showLegend(items) {
   $("legend").replaceChildren(
     ...items.map(({ label, color, weight }) => {
       const item = element("span");
-      const line = element("i");
-      line.style.borderTop = `${Math.max(weight, 3)}px solid ${color}`;
-      item.append(line, label);
+      item.append(stroke(color, Math.max(weight, 3)), label);
       return item;
     }),
   );
@@ -273,14 +284,15 @@ async function start() {
     fit(boundsOf(line.paths));
   }
 
-  /** Show a message and a list of buttons: {title, badge, details, warnings, choose}. */
+  /** Show a message and a list of buttons: {title, color, badge, details, warnings, choose}. */
   function showItems(items, status, extra = "") {
     $("status").textContent = status;
     $("extra").textContent = extra;
     $("list").replaceChildren(
-      ...items.map(({ title, badge, details = [], warnings = [], choose }) => {
+      ...items.map(({ title, color, badge, details = [], warnings = [], choose }) => {
         const button = element("button", "", { type: "button" });
         button.setAttribute("aria-pressed", false);
+        if (color) button.append(stroke(color, 5));
         button.append(element("strong", title));
         if (badge) button.append(" ", element("span", badge, { className: "badge" }));
         button.append(
@@ -364,15 +376,41 @@ async function start() {
       .addTo(tripLayer);
   }
 
+  function colorOf(line) {
+    const index = answer.lines.indexOf(line);
+    if (index === 0) return answer.walk_limit_m ? SHORTEST_COLOR : ROUTE_COLORS[0];
+    return ROUTE_COLORS[(index - 1) % ROUTE_COLORS.length];
+  }
+
+  /** Draw a trip from where the person gets on to where they get off. */
+  function drawRoute(line, style) {
+    return L.polyline(line.route, { color: colorOf(line), opacity: 1, interactive: false, ...style })
+      .addTo(tripLayer);
+  }
+
   function drawTrip() {
     if (!isTrip()) return;
     network.setStyle(answer ? { stroke: false } : BACKGROUND_STYLE);
     showLegend([]);
     tripLayer.clearLayers();
     if (chosen) {
+      // The whole line, faint: only the trip itself is strong.
       const line = lines.find(({ name }) => name === chosen.name);
-      for (const path of tripPaths(line, chosen.destination)) {
-        layers.get(path).setStyle(TRIP_STYLE).bringToFront();
+      const style = { stroke: true, color: colorOf(chosen), weight: 5, opacity: 0.35 };
+      for (const path of tripPaths(line, chosen.destination)) layers.get(path).setStyle(style);
+
+      const [first] = answer.lines;
+      for (const other of answer.lines) {
+        if (other !== first && other !== chosen) drawRoute(other, { weight: 4, opacity: 0.5 });
+      }
+      for (const strong of new Set([first, chosen])) {
+        drawRoute(strong, { color: OUTLINE_COLOR, weight: 10 });
+        const route = drawRoute(strong, { weight: 6 });
+        if (strong === first && answer.walk_limit_m && strong.route.length) {
+          route.bindTooltip("Menor percurso", {
+            permanent: true, direction: "top", className: "shortest",
+          });
+        }
       }
       mark(chosen.board_at, "Embarque", "bottom", "#12305c");
       mark(chosen.alight_at, "Desembarque", "bottom", "#12305c");
@@ -382,8 +420,8 @@ async function start() {
     }
   }
 
-  function fitTrip() {
-    const points = [places.origin, places.destination, chosen?.board_at, chosen?.alight_at];
+  function fitTrip(shown = answer?.lines ?? []) {
+    const points = [places.origin, places.destination, ...shown.flatMap(({ route }) => route)];
     const bounds = L.latLngBounds(points.filter(Boolean));
     if (isTrip() && bounds.isValid()) fit(bounds, 40);
   }
@@ -465,16 +503,17 @@ async function start() {
     const { lines: found, walk_limit_m: limit, unchecked_lines: unchecked } = answer;
     const items = found.map((line, index) => ({
       ...describe(line, Boolean(limit) && index === 0),
+      color: colorOf(line),
       choose: (button) => {
         chosen = line;
         press(button);
         drawTrip();
-        fitTrip();
+        fitTrip([line]);
       },
     }));
     let status = "Não encontramos linha direta entre esses pontos nesse horário.";
     if (found.length && limit) {
-      status = `${found.length === 1 ? "1 linha direta" : `${found.length} linhas diretas`}. A ordem considera a caminhada e o trecho de ônibus, não os tiroteios registrados.`;
+      status = `${found.length === 1 ? "1 linha direta" : `${found.length} linhas diretas`}. A ordem considera a caminhada e o trecho de ônibus, não os tiroteios registrados. As cores só diferenciam as linhas.`;
     } else if (found.length) {
       const walk = Math.max(found[0].board.walk_m, found[0].alight.walk_m);
       status = `Nenhuma linha a até 1 km. A de menor caminhada exige ${distance(walk)} a pé em uma das pontas.`;
@@ -484,6 +523,13 @@ async function start() {
       ? `${passes} perto dos dois pontos, mas não conferimos paradas, sentido nem horário: ${unchecked.join(", ")}.`
       : "";
     say(items, status, extra);
+    pressChosen();
+  }
+
+  function pressChosen() {
+    if (isTrip() && chosen) {
+      press($("list").querySelectorAll("button")[answer.lines.indexOf(chosen)]);
+    }
   }
 
   async function searchTrip() {
@@ -531,6 +577,7 @@ async function start() {
     if (!isCurrent()) return;
     if (result.detail) return say([], result.detail);
     answer = result;
+    chosen = answer.lines[0] ?? null;
     showAnswer();
     drawTrip();
     fitTrip();
@@ -585,7 +632,7 @@ async function start() {
     if (trip) {
       $("all").hidden = true;
       showItems(...message);
-      if (chosen) press($("list").querySelectorAll("button")[answer.lines.indexOf(chosen)]);
+      pressChosen();
       drawTrip();
       fitTrip();
     } else {
