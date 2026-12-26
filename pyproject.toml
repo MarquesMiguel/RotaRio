@@ -5,8 +5,10 @@ description = "Exposure to recorded shootings along Rio de Janeiro bus lines"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "fastapi>=0.168.5",
     "geopandas>=1.2.1",
     "httpx>=0.28",
+    "uvicorn>=0.58.0",
 ]
 
 [build-system]

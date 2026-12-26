@@ -22,6 +22,47 @@ Known limits:
 - `lines.geojson` has 3.9 MB, or about 0.6 MB compressed. Without compression it would take about 19 seconds on a 1.6 Mbps connection (calculated, not tested). It has not been tested on a real phone or a slow network.
 - Four pairs of codes have the same name in words, such as SPA483 and SPB483 ("483 · Parcial"). The map shows each pair as one line with all its paths, so 501 codes become 497 names.
 
+## Direct line search
+
+An API (FastAPI) that takes two points and a time on a typical weekday and returns the bus lines that go directly from one to the other. To run it:
+
+```bash
+uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
+```
+
+In another terminal, ask for the lines from Praça Saens Peña, in Tijuca, to Largo da Carioca, in Centro:
+
+```bash
+curl http://127.0.0.1:8001/search --json '{"origin": {"lat": -22.92452, "lon": -43.23257}, "destination": {"lat": -22.90741, "lon": -43.17834}, "time": "10:00"}'
+```
+
+How it chooses:
+
+| Topic | Rule |
+|---|---|
+| Lines | The 423 whose path is the same since June (see [below](#bus-lines-what-changed-since-june-2026)) |
+| Walk | Every line up to 1 km away in a straight line, at each end, so that they can be compared. `long_walk` is `true` when either walk is over 400 m |
+| No line within 1 km | The one line with the shortest walk, however long it is, with `walk_limit_m` set to `null` |
+| Time | The time must be within the hours when buses leave the first stop. The response has these hours, and says when the time is in their first or last hour. When a line serves fewer stops at certain times, the hours are those of the two stops chosen |
+| Isolated departures (899, 899 · Variante, 766 · Parcial) | Shown from one hour before |
+| Where to get on and off | The pair of stops with the smallest 4 × meters on foot + meters by bus. In the June data, buses average 20 km/h, about 4 times walking speed |
+| Order | The same sum, smallest first. It says nothing about recorded shootings |
+| Lines outside the search | Listed in `unchecked_lines` when their current path passes up to 1 km from both points. Their stops, direction and hours were not checked |
+
+At 10:00 this returns 16 lines, starting with 229, 415 and 217. Four of them have stops up to 400 m away at both ends: 229, 415, 217 and 422. The list is empty when no line helps, such as when walking straight there is shorter than walking to and from the stops.
+
+The location goes in the body of the request, not in the address, and is not stored or logged.
+
+Known limits:
+
+- A straight line ignores hills, highways and walls, so the real walk is longer.
+- The hours are those of the first stop. Late in the day a line may be left out while its last bus is still on the way, and early in the day it may be shown before the first bus arrives. The end of the hours is not the last departure: line 229 has hours until 21:00, but its last bus leaves at 20:00.
+- Circular lines end at their last stop: a trip that continues into the next lap is not found.
+- Points outside the city are refused, even close to a stop in Rio. The official outline ends at the shore, so a pier such as Marina da Glória can count as outside.
+- With no line within 1 km, the walk can be many kilometers: 10.5 km from Terminal Alvorada to Ilha do Governador.
+- It does not cover transfers, waiting time, weekends or holidays.
+- On a computer, the API uses about 185 MB of memory and answers in under 0.2 seconds. It has not been tested on a server.
+
 ## Data
 
 `published/` holds small, public files that are ready to use. To download the sources again and rebuild them:
@@ -37,7 +78,7 @@ uv run python -m rotario.lines
 | Neighborhood boundaries | [Prefeitura da Cidade do Rio de Janeiro (IPP/Data.Rio)](https://www.arcgis.com/home/item.html?id=dc94b29fc3594a5bb4d297bee0c9a3f2) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outlines simplified |
 | Bus paths (`lines.geojson`) | [SMTR, bus itineraries](https://www.arcgis.com/home/item.html?id=1bf2032a693746a68b70c2a3b2544859) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outlines simplified; service type and status added |
 | Bus stops (`stops.csv`) | [SMTR, bus stops](https://www.arcgis.com/home/item.html?id=fd07613c9a1c45299389c0f7cff8e2a0) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Only stops in `line_stops.csv`; the ones missing from this layer come from the GTFS |
-| Stop order, service hours and change report (`line_stops.csv`, `line_hours.csv`, `divergence.csv`) | [SMTR, GTFS](https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Weekdays only; compared with the bus paths |
+| Stop order and distances, service hours and change report (`line_stops.csv`, `line_hours.csv`, `divergence.csv`) | [SMTR, GTFS](https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Weekdays only; compared with the bus paths |
 
 SMTR is Rio's Municipal Department of Transport. The dates of each download and of the source data are in `published/sources.json`.
 
@@ -149,4 +190,5 @@ Known limits:
 - A code missing from the current layer may still run: the layer only covers the latest operating plan.
 - Some "new" lines may be old ones under another code, such as 498 and LECD152. Only matches found in SMTR's data or in a cited source are used.
 - Stops created after June are not in the search. Three stops missing from the current layer were kept because the bus still passes by them (`in_current_layer` is `False`).
+- Distances in `line_stops.csv` (`meters`) are the planned ones from June, counted from the first stop.
 - Service hours are from June, for weekdays, and show when buses leave the first stop. Some lines serve fewer stops at certain times, such as BRT lines overnight: `pattern` links each window to its list of stops. They tell whether a line is running at a given time, not how long the wait is: 45 lines have planned intervals of over an hour at some point.
