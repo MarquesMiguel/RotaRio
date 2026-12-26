@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { findLines, groupLines, lineName } from "../published/lines.js";
+import { findLines, groupLines, lineName, tripPaths } from "../published/lines.js";
 
 const file = new URL("../published/lines.geojson", import.meta.url);
 const { features } = JSON.parse(readFileSync(file, "utf8"));
@@ -51,4 +51,11 @@ test("leading zeros are optional", () => {
 
 test("an unknown number finds nothing", () => {
   assert.deepEqual(search("0000"), []);
+});
+
+test("a trip shows only the paths in its direction", () => {
+  // Read by hand in SMTR's layer: 229 goes to Castelo one way and to Usina the other.
+  const line = lines.find((line) => line.name === "229");
+  const headsigns = tripPaths(line, "Castelo").map((path) => path.properties.destination);
+  assert.deepEqual(headsigns, ["Castelo"]);
 });

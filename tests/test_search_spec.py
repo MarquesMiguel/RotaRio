@@ -6,6 +6,7 @@ Expected values are the approved cases (S, T, R and P numbers) or sums done by h
 import csv
 import json
 import logging
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -469,3 +470,52 @@ def test_p1_location_is_never_logged(client, caplog, capsys):
     # Three decimals, so that rounded coordinates are caught too.
     for value in (*origin, *destination, *outside):
         assert f"{abs(value):.3f}" not in logged
+
+
+# Case 8: coordinates of the boarding and alighting stops, as published in stops.csv
+
+
+def position(x):
+    lat, lon = place(x)
+    return {"lat": lat, "lon": lon}
+
+
+def test_case_8_coordinates_are_those_of_the_named_stops(tmp_path):
+    # Four stops, none at the origin (0) or destination (5000); the middle two win:
+    # 4 x (200 + 300) + 4500 = 6500, against 4 x (600 + 300) + 5300 = 8900,
+    # 4 x (200 + 400) + 5200 = 7600 and 4 x (600 + 400) + 6000 = 10000.
+    trip = [(-600, 0), (200, 800), (4700, 5300), (5400, 6000)]
+    result = find(tmp_path, line("100", (trip, DAY)))
+    [found] = json.loads(json.dumps(result))["lines"]
+    assert found["board"]["stop"] == "Stop 200"
+    assert found["alight"]["stop"] == "Stop 4700"
+    assert found["board_at"] == position(200)
+    assert found["alight_at"] == position(4700)
+
+
+@pytest.mark.parametrize(
+    ("time", "board", "alight"), [("12:00", -300, 4800), ("23:00", 100, 5200)]
+)
+def test_case_8_coordinates_follow_the_list_running_now(tmp_path, time, board, alight):
+    # The windows are 120 and 180 min apart, so they are not joined (rule 6). The way
+    # back has other stops and does not serve the trip.
+    day = ([(-300, 0), (4800, 5100)], ("05:00", "20:00"))
+    night = ([(100, 0), (5200, 5100)], ("22:00", "02:00"))
+    way_back = line("100", ([(5050, 0), (-50, 5100)], DAY), direction=1)
+    [found] = find(tmp_path, way_back, line("100", day, night), time=time)["lines"]
+    assert found["board"]["stop"] == f"Stop {board}"
+    assert found["alight"]["stop"] == f"Stop {alight}"
+    assert found["board_at"] == position(board)
+    assert found["alight_at"] == position(alight)
+
+
+def test_case_8_coordinates_reach_the_http_answer(client):
+    # The names of both stops of line 229 are unique, so each gives one published row.
+    published = Path(__file__).parents[1] / "published"
+    with (published / "stops.csv").open(newline="", encoding="utf-8") as file:
+        stops = list(csv.DictReader(file))
+    found = found_lines(client, SAENS_PENA, TREZE_DE_MAIO, "10:00")["229"]
+    for end in ("board", "alight"):
+        [stop] = [row for row in stops if row["name"] == found[end]["stop"]]
+        expected = {"lat": float(stop["lat"]), "lon": float(stop["lon"])}
+        assert found[f"{end}_at"] == expected
