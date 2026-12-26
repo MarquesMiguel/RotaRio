@@ -20,6 +20,40 @@ uv run python -m rotario.lines
 
 SMTR is Rio's Municipal Department of Transport. The dates of each download and of the source data are in `published/sources.json`.
 
+## Recorded shootings
+
+Source: [Instituto Fogo Cruzado](https://fogocruzado.org.br/), through its [API](https://api.fogocruzado.org.br/docs). Access is free, requires an account, and the terms ask users to cite the source. The records are not in this repository: they have the place of each shooting, so they stay in `data/`, which git ignores.
+
+To download them, put your login in a `.env` file at the root of the project, which git also ignores:
+
+```
+FOGOCRUZADO_EMAIL=''
+FOGOCRUZADO_PASSWORD=''
+```
+
+```bash
+uv run --env-file .env python -m rotario.shootings
+```
+
+It takes about four minutes and saves every record in the state of Rio de Janeiro since July 2016. Each file is named after the API's last update: repeating the download gives the same file, and newer data goes to a new one. If a record is missing or the data changes midway, it stops and saves nothing. Of the victims, only the number in each situation (dead or wounded) is saved.
+
+The download of 2026-12-25 has 47,461 records, the same total the API reports, and 29,228 of them are in the city of Rio. Compared with figures published by Fogo Cruzado:
+
+| Records | API | Published |
+|---|---|---|
+| Greater Rio, 2025 | 2,321 (whole state) | [2,315](https://wikifavelas.com.br/index.php/Instituto_Fogo_Cruzado_-_Relat%C3%B3rio_Anual_de_2025) |
+| Greater Rio, first half of 2026 | 978 (whole state) | [976](https://www.cnnbrasil.com.br/nacional/brasil/participacao-policial-em-tiroteios-bate-recorde-no-1-semestre-de-2026/) |
+| City of Rio, 2025 | 1,569 | [1,567](https://fogocruzado.org.br/relatorios/rio-de-janeiro-tem-menor-numero-de-tiroteios-e-maior-letalidade-policial-em-10-anos-de-monitoramento/) |
+| City of Rio, 1 January to 14 July 2025 | 876 | [898](https://almapreta.com.br/sessao/cotidiano/rio-teve-apenas-8-dias-sem-tiroteios-em-2025-37-ocorreram-em-acoes-policiais/) |
+
+Known limits:
+
+- A record is not the same as an occurrence. Coverage is uneven, so more records can mean more reporting, not only more shootings.
+- The reason is "Não identificado" in 59% of the city's records, from 71% in 2018 to 28% in 2026.
+- Times are marked as UTC, but the documentation says they are in Brasília time. The totals above read them as Brasília time; reading them as UTC changes the 2025 total by only 4 records, so this does not settle the question.
+- The 1,567 comes from a search excerpt of Fogo Cruzado's report. The page itself refused automated access, so the number was not checked there.
+- Fogo Cruzado may correct or remove records, which could explain the small differences above. This was not confirmed.
+
 ## Bus lines: what changed since June 2026
 
 GTFS is the standard format for public transport data. Rio's file has the order of the stops, but dates from 2026-06-10. SMTR's layers have the current paths (edited on 2026-12-14), but not the order of the stops. The project uses both: the map shows the current paths, and the search only covers lines whose path is still the same.
