@@ -153,10 +153,12 @@ def test_unknown_letters_are_an_error():
         describe("XY123", "")
 
 
-def test_changed_line_is_on_the_map_but_not_in_the_search():
-    # 796 changed in July 2026, so its June stops may be wrong.
-    assert "796" in set(gpd.read_file(PUBLISHED / "lines.geojson")["code"])
-    assert "796" not in set(read("line_stops.csv")["code"])
+@pytest.mark.parametrize("code", ["391", "796"])
+def test_changed_line_is_on_the_map_but_not_in_the_search(code):
+    # They changed in July 2026, so their June stops may be wrong: Diário do Rio,
+    # 2026-07-17 (391), and Diário do Transporte, 2026-07-20 (796).
+    assert code in set(gpd.read_file(PUBLISHED / "lines.geojson")["code"])
+    assert code not in set(read("line_stops.csv")["code"])
 
 
 def test_night_services_run_only_at_night():
