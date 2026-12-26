@@ -54,6 +54,47 @@ Known limits:
 - The 1,567 comes from a search excerpt of Fogo Cruzado's report. The page itself refused automated access, so the number was not checked there.
 - Fogo Cruzado may correct or remove records, which could explain the small differences above. This was not confirmed.
 
+## Data check: which records count
+
+[`notebooks/data_check.ipynb`](notebooks/data_check.ipynb) checks the shootings data and explains which records count, how large the hexagons are and how much each record should weigh. It shows only totals, with no points or names of places.
+
+| Topic | Decision | Why |
+|---|---|---|
+| Hexagon | H3 level 9, about 200 m on each side | The 5% of hexagons with the most records in three years had 61.4% of the next year's records, against 46.5% with 531 m sides. With 76 m the gain is small (63.6%) |
+| Period | From 2018 | 14% of the 2016 records and 19% of the 2017 ones are at exactly 00:00, a sign that the time was not filled in |
+| Repeats | Same point (up to 1 m) and up to 1 hour after the previous record: counted once | 245 records, 0.8% of the city's |
+| Kinds of record | All, with the same weight | The reason is unknown in 59% of the records, and this share changes a lot from year to year |
+| City limits | Records up to 1 km outside enter the calculation only | Without them, the edges of the city would seem to have less exposure |
+
+This leaves 23,835 records in the city and 476 around it.
+
+The notebook also tests a candidate model, not used by the site yet: the weight of a record halves every 2 years, and 30% of it spreads to the hexagons around. The model and the criteria were fixed before the test on 2026, and the weights did not use that year. The data checks did include it. The candidate met all the criteria:
+
+| Test on 2026 | Simple count | Candidate |
+|---|---|---|
+| Records in the 5% of hexagons with the highest weight (higher is better) | 52.1% | 56.8% |
+| Records in a different band of hexagons than predicted (lower is better) | 20.2% | 4.3% |
+
+The first row shows whether the model finds the right places. The second only shows whether its totals by band are realistic: an even spread over the city would also get a low number there.
+
+A pattern by time of day for each area adds a small gain. This shows that the model predicts where shootings are recorded, not the risk to a passenger.
+
+Known limits:
+
+- 37% of the records are at points used 10 times or more, probably a reference for a whole community or street. A 200 m hexagon can look more exact than the data is. Without these points, the 61.4% falls to 47.3% and the 46.5% to 36.5%.
+- 63% of the hexagons with records have 3 or fewer, so a simple count is not reliable there.
+- Some repeats remain: wider limits would also merge different shootings.
+- The size and the weights were chosen with data from 2022 to 2025. 2026 has now been used once as a test, so a changed model can only be tested again with later data.
+- The candidate was no better than the simple count at predicting the distribution of 2025 (10.3% against 10.2%), and 2026 was harder to predict than the years before.
+
+With the shootings downloaded, run it again with:
+
+```bash
+uv run --group eda jupyter nbconvert --to notebook --execute --inplace notebooks/data_check.ipynb
+```
+
+The notebook opens the file of 2026-12-25, which its text describes. With a newer download, change `FILE` in the first cell and review the text. It also saves a map in `data/`, for local use only.
+
 ## Bus lines: what changed since June 2026
 
 GTFS is the standard format for public transport data. Rio's file has the order of the stops, but dates from 2026-06-10. SMTR's layers have the current paths (edited on 2026-12-14), but not the order of the stops. The project uses both: the map shows the current paths, and the search only covers lines whose path is still the same.
