@@ -1,6 +1,27 @@
 # RotaRio
 Rewrite of Rota Rio, originally a group project. Safer public transit routes in Rio de Janeiro.
 
+## Map
+
+`published/index.html` is a static page that shows the bus lines on a map: regular, BRT and executive. To open it:
+
+```bash
+uv run python -m http.server 8000 --bind 127.0.0.1 --directory published
+```
+
+Then go to <http://127.0.0.1:8000>. Type a line number or tap a street to choose a line. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
+
+The code that names and finds the lines is tested with Node (22.7 or later):
+
+```bash
+node --test tests/lines.test.mjs
+```
+
+Known limits:
+
+- `lines.geojson` has 3.9 MB, or about 0.6 MB compressed. Without compression it would take about 19 seconds on a 1.6 Mbps connection (calculated, not tested). It has not been tested on a real phone or a slow network.
+- Four pairs of codes have the same name in words, such as SPA483 and SPB483 ("483 · Parcial"). The map shows each pair as one line with all its paths, so 501 codes become 497 names.
+
 ## Data
 
 `published/` holds small, public files that are ready to use. To download the sources again and rebuild them:
@@ -118,7 +139,7 @@ Codes with letters are kinds of service, not separate lines. The files give the 
 | SP, SPA, SPB | Parcial | Covers only part of the path |
 | SR | Rápido | Skips some stops |
 | LECD | Em teste | Experimental line; its digits are not a line number |
-| ESP | Direto | BRT between Galeão and Terminal Gentileza; no official meaning found |
+| ESP | Direto | Between Galeão and Terminal Gentileza, run by the BRT company; SMTR lists it as executive. No official meaning found |
 
 SN, SV, SP and SR are defined in [Resolução SMTR 3529/2022](https://transportes.prefeitura.rio/wp-content/uploads/sites/31/2022/06/RESOLUC%CC%A7A%CC%83O-SMTR-No-3529-DE-13-DE-JUNHO-DE-2022.pdf) and LECD in [3756/2024](https://transportes.prefeitura.rio/wp-content/uploads/sites/31/2024/07/RESOLUCAO-SMTR-No-3.756-DE-11-DE-JULHO-DE-2024.pdf).
 

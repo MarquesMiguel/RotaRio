@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RotaRio · Linhas de ônibus do Rio</title>
+<meta name="description" content="Mapa das linhas de ônibus da cidade do Rio de Janeiro: regulares, BRT e executivos.">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+  integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
+    font: 16px/1.4 system-ui, sans-serif; color: #1c2733; background: #fff; }
+  #map { flex: 1; min-height: 0; }
+  .leaflet-tile-pane { filter: grayscale(1); }
+  .leaflet-container .leaflet-control-attribution { font-size: 11px; line-height: 1.3; background: rgb(255 255 255 / .9); }
+  #panel { height: 42%; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 0;
+    border-bottom: 1px solid #c9d1d9; }
+  h1 { margin: 0; font-size: 1.1rem; }
+  label { display: flex; align-items: center; gap: 8px; }
+  input { flex: 1; min-width: 0; padding: 9px; font: inherit; border: 1px solid #6b7785; border-radius: 6px; }
+  p { margin: 0; font-size: .9rem; }
+  #legend { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+  #legend span { display: flex; align-items: center; gap: 6px; }
+  #legend i { width: 22px; }
+  ul { flex: 1; min-height: 0; overflow-y: auto; margin: 0 -16px; padding: 0; list-style: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  li button { width: 100%; min-height: 44px; padding: 8px 16px; text-align: left; border-top: 1px solid #e3e8ed; }
+  li button:hover { background: #f2f5f8; }
+  li button[aria-pressed=true] { background: #e2ecf7; }
+  li small { display: block; color: #4a5663; }
+  #all { align-self: flex-start; min-height: 44px; padding: 0 14px; border: 1px solid #6b7785; border-radius: 6px; }
+  [hidden] { display: none !important; }
+  @media (min-width: 768px), (orientation: landscape) {
+    body { flex-direction: row; }
+    #panel { width: min(340px, 50%); height: auto; border: 0; border-right: 1px solid #c9d1d9; }
+  }
+</style>
+</head>
+<body>
+<main id="panel">
+  <h1>RotaRio · Linhas de ônibus do Rio</h1>
+  <label>Número da linha
+    <input id="number" type="search" inputmode="numeric" autocomplete="off" placeholder="Ex.: 355" disabled>
+  </label>
+  <p id="status" role="status">Carregando as linhas…</p>
+  <p id="legend"></p>
+  <button id="all" type="button" hidden>Ver todas as linhas</button>
+  <ul id="list"></ul>
+</main>
+<div id="map" role="region" aria-label="Mapa das linhas de ônibus"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+  integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script type="module">
+const TYPE_STYLES = {
+  regular: { label: "Regular", color: "#2b6cb0", weight: 1.5 },
+  brt: { label: "BRT", color: "#00875a", weight: 1.5 },
+  frescao: { label: "Executivo", color: "#8e44ad", weight: 1.5 },
+};
+// One direction is wide and the other thin, so both show on the same street.
+const DIRECTION_STYLES = [
+  { color: "#f2a900", weight: 8 },
+  { color: "#12305c", weight: 3 },
+];
+const TAP_PX = 15;
+
+const $ = (id) => document.getElementById(id);
+
+function element(tag, text = "", properties = {}) {
+  return Object.assign(document.createElement(tag), { textContent: text }, properties);
+}
+
+async function load(file) {
+  const response = await fetch(file);
+  if (!response.ok) throw new Error(`${file}: ${response.status}`);
+  return response.json();
+}
+
+function credit(source) {
+  const day = (iso) => iso.split("-").reverse().join("/");
+  const text = element("span", "Linhas: ");
+  text.append(
+    element("a", source.credit, { href: source.url }),
+    ", ",
+    element("a", source.license, { href: source.license_url }),
+    `. Dados de ${day(source.data_date)}, baixados em ${day(source.retrieved)}. ${source.changes}.`,
+  );
+  return text.outerHTML;
+}
+
+function destinations(paths) {
+  const names = paths.map(({ properties: { destination, day } }) =>
+    day === "D" ? `${destination} (domingo)` : destination,
+  );
+  return [...new Set(names)].join(" / ");
+}
+
+function showLegend(items) {
+  $("legend").replaceChildren(
+    ...items.map(({ label, color, weight }) => {
+      const item = element("span");
+      const line = element("i");
+      line.style.borderTop = `${Math.max(weight, 3)}px solid ${color}`;
+      item.append(line, label);
+      return item;
+    }),
+  );
+}
+
+async function start() {
+  // Imported here so that a failed download also shows the error message.
+  const { findLines, groupLines } = await import("./lines.js");
+  const map = L.map("map", { preferCanvas: true, zoomControl: false });
+  L.control.zoom({ zoomInTitle: "Aproximar", zoomOutTitle: "Afastar" }).addTo(map);
+  const [data, sources] = await Promise.all([load("lines.geojson"), load("sources.json")]);
+
+  const layers = new Map();
+  const network = L.geoJSON(data, {
+    interactive: false, // taps are handled by the map, to list every line on the street
+    attribution: credit(sources["lines.geojson"]),
+    onEachFeature: (path, layer) => layers.set(path, layer),
+  });
+  map.fitBounds(network.getBounds());
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19,
+    attribution:
+      'Mapa: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+  }).addTo(map);
+  network.addTo(map);
+
+  const lines = groupLines(data.features);
+
+  function fit(paths) {
+    const creditHeight = map.attributionControl.getContainer().offsetHeight;
+    map.fitBounds(L.featureGroup(paths.map((path) => layers.get(path))).getBounds(), {
+      paddingTopLeft: [10, 10],
+      paddingBottomRight: [10, creditHeight + 10],
+      animate: false, // Leaflet ignores a new view while it is still zooming
+    });
+  }
+
+  function showAll() {
+    for (const [{ properties }, layer] of layers) {
+      layer.setStyle({ stroke: true, opacity: 0.5, ...TYPE_STYLES[properties.type] });
+      if (properties.type !== "regular") layer.bringToFront(); // regular lines would cover them
+    }
+    showLegend(Object.values(TYPE_STYLES));
+    $("all").hidden = true;
+    $("list").querySelector("[aria-pressed=true]")?.setAttribute("aria-pressed", false);
+  }
+
+  function select(line, button) {
+    showAll();
+    // Hidden lines stay on the map without a stroke, so taps still find them.
+    network.setStyle({ stroke: false });
+    const legend = [];
+    for (const [direction, style] of DIRECTION_STYLES.entries()) {
+      const paths = line.paths.filter((path) => path.properties.direction === `${direction}`);
+      for (const path of paths) {
+        layers.get(path).setStyle({ stroke: true, opacity: 0.9, ...style }).bringToFront();
+      }
+      if (paths.length) legend.push({ label: `Para ${destinations(paths)}`, ...style });
+    }
+    showLegend(legend);
+    $("all").hidden = false;
+    button.setAttribute("aria-pressed", true);
+    fit(line.paths);
+  }
+
+  function showList(found, status) {
+    $("status").textContent = status;
+    $("list").replaceChildren(
+      ...found.map((line) => {
+        const button = element("button", "", { type: "button" });
+        button.setAttribute("aria-pressed", false);
+        button.append(element("strong", line.name), element("small", destinations(line.paths)));
+        button.addEventListener("click", () => select(line, button));
+        const item = element("li");
+        item.append(button);
+        return item;
+      }),
+    );
+    $("list").scrollTop = 0;
+  }
+
+  const count = (found) => (found.length === 1 ? "1 linha" : `${found.length} linhas`);
+
+  function search() {
+    const found = findLines(lines, $("number").value);
+    showList(
+      found,
+      found.length
+        ? `${count(found)}. Escolha uma ou toque em uma rua.`
+        : "Nenhuma linha com esse número.",
+    );
+  }
+
+  $("number").addEventListener("input", () => {
+    showAll();
+    search();
+  });
+  $("all").addEventListener("click", () => {
+    $("number").value = "";
+    showAll();
+    search();
+    fit(data.features);
+    $("number").focus();
+  });
+  map.on("click", ({ layerPoint }) => {
+    const isNear = (path) => layers.get(path).closestLayerPoint(layerPoint)?.distance <= TAP_PX;
+    const found = lines.filter((line) => line.paths.some(isNear));
+    if (!found.length) return;
+    $("number").value = "";
+    showAll();
+    showList(found, `${count(found)} perto do toque. Escolha uma ou aproxime o mapa.`);
+  });
+
+  showAll();
+  search();
+  $("number").disabled = false;
+}
+
+start().catch((error) => {
+  console.error(error);
+  $("status").textContent =
+    "Não foi possível carregar o mapa. Verifique sua conexão e recarregue a página.";
+});
+</script>
+</body>
+</html>
