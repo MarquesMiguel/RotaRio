@@ -49,5 +49,6 @@ Exploration notebooks are exempt from rule 3.
 
 - One branch and one PR per stage. Never commit directly to `main`.
 - Before opening a PR: checks pass, `/code-review` is done and a person has read the full diff.
+- When changes are ready to read, end with a short plain-language summary of the diff: what changed in each file and why, and what was not tested. It helps the person read the full diff; it does not replace it.
 - PRs are squash-merged by the maintainer. Record the stage's decisions in the PR description.
 - Start simple: add a tool or dependency only for a concrete need.
