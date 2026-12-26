@@ -8,6 +8,7 @@ dependencies = [
     "fastapi>=0.168.5",
     "geopandas>=1.2.1",
     "httpx>=0.28",
+    "pypdf>=7.4.2",
     "uvicorn>=0.58.0",
 ]
 

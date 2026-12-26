@@ -54,8 +54,24 @@
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
     "retrieved": "2026-12-26",
-    "changes": "Só dias úteis; faixas de partida reunidas",
-    "data_date": "2026-06-10"
+    "changes": "Só dias úteis; faixas de partida reunidas e corrigidas com as partidas por faixa de horário dos planos operacionais",
+    "data_date": "2026-06-10",
+    "plans": [
+      {
+        "name": "Plano Operacional",
+        "url": "https://transportes.prefeitura.rio/wp-content/uploads/sites/31/2026/12/SPPO-Plano-Operacional-Dezembro-a-partir-do_261218_185317.pdf",
+        "page": "https://transportes.prefeitura.rio/linhas-de-onibus/",
+        "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
+        "data_date": "2026-12-18"
+      },
+      {
+        "name": "Plano Operacional",
+        "url": "https://transportes.prefeitura.rio/wp-content/uploads/sites/31/2026/10/SISTEMA-RIO-Lote-A2-GTU-Lote-B2-TUSE-A-partir-do-dia-30-de-Agosto-de-2026-Retificado.pdf",
+        "page": "https://transportes.prefeitura.rio/linhas-de-onibus/",
+        "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
+        "data_date": "2026-08-30"
+      }
+    ]
   },
   "divergence.csv": {
     "name": "GTFS do Rio de Janeiro",
