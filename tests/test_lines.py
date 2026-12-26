@@ -120,6 +120,17 @@ def test_brt_90_stops_in_order():
 
 
 @pytest.mark.parametrize(
+    ("code", "length"),
+    [("217", 11277), ("220", 10778), ("229", 10923), ("415", 25277)],
+)
+def test_distance_to_the_last_stop_matches_the_official_length(code, length):
+    # SMTR, Plano Operacional Consolidado do SPPO, 2026-07-05, column "Ida(m)":
+    # https://transportes.prefeitura.rio/wp-content/uploads/sites/31/2026/07/Plano-Operacional-Consolidado-do-SPPO-–-05-Julho-2026.pdf
+    line = read("line_stops.csv").query("code == @code and direction == '0'")
+    assert line["meters"].astype(int).max() == pytest.approx(length, abs=100)
+
+
+@pytest.mark.parametrize(
     ("code", "note", "expected"),
     [
         # Resolução SMTR 3529/2022 (SN, SP, SV, SR) and 3756/2024 (LECD).

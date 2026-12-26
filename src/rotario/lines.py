@@ -124,6 +124,7 @@ def read_gtfs(path):
         trips = table("trips").merge(lines[["route_id", "code"]], on="route_id")
         trips = trips[trips["service_id"].isin(calendar["service_id"])]
         columns = ["trip_id", "stop_sequence", "stop_id", "departure_time"]
+        columns += ["shape_dist_traveled"]
         times = table("stop_times", usecols=columns)
         frequencies = table("frequencies")
         stops = table("stops")
@@ -136,6 +137,7 @@ def read_gtfs(path):
     by_trip = times.groupby("trip_id")
     trips = trips.set_index("trip_id")
     trips["stops"] = by_trip["stop_id"].agg(tuple)
+    trips["meters"] = by_trip["shape_dist_traveled"].agg(tuple)
     trips["departure"] = minutes(by_trip["departure_time"].first())
 
     points = points.astype({"shape_pt_sequence": int})
@@ -250,22 +252,28 @@ def number_patterns(trips):
     return numbers
 
 
-def stop_sequences(patterns, stops, current_stops, current_paths):
-    """List each line's stops in order, without those the bus no longer passes."""
+def stop_sequences(patterns, trips, stops, current_stops, current_paths):
+    """List each line's stops in order, without those the bus no longer passes.
+
+    `meters` is how far the bus has gone since the first stop of the June list.
+    """
+    # Every trip with the same stops has the same distances.
+    keys = ["code", "direction_id", "stops"]
+    meters = trips.drop_duplicates(keys).set_index(keys)["meters"]
     rows = []
     for (code, direction, stop_ids), pattern in patterns.items():
         path = current_paths[code, direction]
         kept = [
-            stop
-            for stop in stop_ids
+            (stop, round(float(distance)))
+            for stop, distance in zip(stop_ids, meters[code, direction, stop_ids])
             if stop in current_stops.index
             or path.distance(stops.geometry[stop]) <= NEAR_M
         ]
         rows += [
-            (code, direction, pattern, sequence, stop)
-            for sequence, stop in enumerate(kept, 1)
+            (code, direction, pattern, sequence, stop, distance)
+            for sequence, (stop, distance) in enumerate(kept, 1)
         ]
-    columns = ["code", "direction", "pattern", "sequence", "stop_id"]
+    columns = ["code", "direction", "pattern", "sequence", "stop_id", "meters"]
     return pd.DataFrame(rows, columns=columns)
 
 
@@ -371,7 +379,7 @@ def main():
 
     same = set(by_current.index[by_current["status"] == "same"])
     in_search = {key: number for key, number in patterns.items() if key[0] in same}
-    sequences = stop_sequences(in_search, stops, current_stops, current_paths)
+    sequences = stop_sequences(in_search, trips, stops, current_stops, current_paths)
     sequences.to_csv(PUBLISHED / "line_stops.csv", index=False)
 
     used = stops.loc[sorted(sequences["stop_id"].unique())].copy()

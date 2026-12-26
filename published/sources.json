@@ -23,7 +23,7 @@
     "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
-    "retrieved": "2026-12-25",
+    "retrieved": "2026-12-26",
     "changes": "Contornos simplificados; tipo de serviço por extenso; situação desde o GTFS",
     "data_date": "2026-12-14"
   },
@@ -33,7 +33,7 @@
     "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
-    "retrieved": "2026-12-25",
+    "retrieved": "2026-12-26",
     "changes": "Só paradas usadas em line_stops.csv; as ausentes desta camada vêm do GTFS",
     "data_date": "2026-12-14"
   },
@@ -43,7 +43,7 @@
     "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
-    "retrieved": "2026-12-25",
+    "retrieved": "2026-12-26",
     "changes": "Só dias úteis e linhas com o mesmo caminho em lines.geojson",
     "data_date": "2026-06-10"
   },
@@ -53,7 +53,7 @@
     "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
-    "retrieved": "2026-12-25",
+    "retrieved": "2026-12-26",
     "changes": "Só dias úteis; faixas de partida reunidas",
     "data_date": "2026-06-10"
   },
@@ -63,7 +63,7 @@
     "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
-    "retrieved": "2026-12-25",
+    "retrieved": "2026-12-26",
     "changes": "Comparação com lines.geojson",
     "data_date": "2026-06-10"
   }
