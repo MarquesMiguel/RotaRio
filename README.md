@@ -11,6 +11,8 @@ uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
 
 Then go to <http://127.0.0.1:8001>. In "Trajeto", the origin is an address, the current location (if the person allows it) or a point on the map; the destination is an address or a point on the map. In "Linhas", type a line number or tap a street. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
 
+After a search, the map shows every line found, each only from where the person gets on to where they get off. The first one is yellow, with the label "Menor percurso". If the only line found takes a walk of over 1 km, it is blue and has no label. The others are thinner and fainter. Choosing a line brings its trip to the front and shows the rest of its path faintly. The colors only tell the lines apart: they say nothing about recorded shootings. They repeat when there are many lines, and lines on the same street cover each other.
+
 The code that names and finds the lines, and reads the answers of the address services, is tested with Node (22.7 or later):
 
 ```bash
@@ -64,6 +66,7 @@ How it chooses:
 | Isolated departures (899, 899 · Variante, 766 · Parcial) | Shown from one hour before |
 | Where to get on and off | The pair of stops with the smallest 4 × meters on foot + meters by bus. In the June data, buses average 20 km/h, about 4 times walking speed |
 | Stops | Each line has the name, walk and coordinates (`board_at`, `alight_at`) of the two stops |
+| Route | `route` is the part of the line's current path between the two stops. When the bus passes a stop more than once, the pass that best fits the distance by bus counts |
 | Order | The same sum, smallest first. It says nothing about recorded shootings |
 | Lines outside the search | Listed in `unchecked_lines` when their current path passes up to 1 km from both points. Their stops, direction and hours were not checked |
 
