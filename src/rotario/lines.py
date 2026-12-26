@@ -14,6 +14,7 @@ from urllib.request import urlopen
 from zipfile import ZipFile
 
 import geopandas as gpd
+import numpy as np
 import pandas as pd
 import shapely
 
@@ -31,6 +32,7 @@ CREDIT = (
 NEAR_M = 50  # closer than this is the same street, drawn differently
 CHANGED_M = 200
 TOLERANCE_M = 5
+STEP_M = 10
 DAY_MIN = 24 * 60
 MAX_GAP_MIN = 60
 
@@ -252,14 +254,59 @@ def number_patterns(trips):
     return numbers
 
 
-def stop_sequences(patterns, trips, stops, current_stops, current_paths):
+def positions_on_path(path, stops):
+    """Return how far along the path each stop is, in meters, keeping their order.
+
+    Return None if a stop is over 50 m away or the path passes them in another order.
+    When the path passes a stop twice, choose what leaves the stops closest to it overall.
+    """
+    positions = np.append(np.arange(0, path.length, STEP_M), path.length)
+    samples = shapely.line_interpolate_point(path, positions)
+    # A stop can fall between two samples, so its distance to them is slightly longer.
+    limit = np.hypot(NEAR_M, STEP_M / 2)
+    index = np.arange(len(positions))
+    cost, previous = np.zeros(len(positions)), []
+    for stop in stops:
+        # For each sample, the cheapest place at or before it for the stop before.
+        cheapest = np.minimum.accumulate(cost)
+        previous.append(np.maximum.accumulate(np.where(cost == cheapest, index, 0)))
+        distance = shapely.distance(samples, stop)
+        cost = cheapest + np.where(distance <= limit, distance**2, np.inf)
+    if np.isinf(cost.min()):
+        return None
+    chosen = [cost.argmin()]
+    for back in previous[:0:-1]:
+        chosen.append(back[chosen[-1]])
+    return positions[chosen[::-1]].tolist()
+
+
+def meters_on_current_path(patterns, paths, stops):
+    """Measure again the stop lists of changed lines whose June stops are all still served.
+
+    A line is left out unless the current paths serve every list, in both directions.
+    """
+    found = {}
+    for code in {code for code, _, _ in patterns}:
+        lists = [key for key in patterns if key[0] == code]
+        served = {direction for path_code, direction in paths if path_code == code}
+        if {direction for _, direction, _ in lists} != served:
+            continue
+        placed = {}
+        for key in lists:
+            points = stops.geometry[list(key[2])].tolist()
+            options = (positions_on_path(path, points) for path in paths[key[:2]])
+            if positions := next(filter(None, options), None):
+                placed[key] = [position - positions[0] for position in positions]
+        if len(placed) == len(lists):
+            found |= placed
+    return found
+
+
+def stop_sequences(patterns, meters, stops, current_stops, current_paths):
     """List each line's stops in order, without those the bus no longer passes.
 
     `meters` is how far the bus has gone since the first stop of the June list.
     """
-    # Every trip with the same stops has the same distances.
-    keys = ["code", "direction_id", "stops"]
-    meters = trips.drop_duplicates(keys).set_index(keys)["meters"]
     rows = []
     for (code, direction, stop_ids), pattern in patterns.items():
         path = current_paths[code, direction]
@@ -377,9 +424,21 @@ def main():
         PUBLISHED / "line_hours.csv", index=False
     )
 
-    same = set(by_current.index[by_current["status"] == "same"])
-    in_search = {key: number for key, number in patterns.items() if key[0] in same}
-    sequences = stop_sequences(in_search, trips, stops, current_stops, current_paths)
+    status = by_current["status"]
+    changed = [key for key in patterns if status.get(key[0]) == "path_changed"]
+    # Every trip with the same stops has the same distances.
+    keys = ["code", "direction_id", "stops"]
+    meters = trips.drop_duplicates(keys).set_index(keys)["meters"].to_dict()
+    by_direction = weekday_paths.groupby(["servico", "direcao"])["geometry"]
+    measured = meters_on_current_path(changed, by_direction.agg(list).to_dict(), stops)
+    in_search = {
+        key: number
+        for key, number in patterns.items()
+        if status.get(key[0]) == "same" or key in measured
+    }
+    sequences = stop_sequences(
+        in_search, meters | measured, stops, current_stops, current_paths
+    )
     sequences.to_csv(PUBLISHED / "line_stops.csv", index=False)
 
     used = stops.loc[sorted(sequences["stop_id"].unique())].copy()
@@ -417,7 +476,8 @@ def main():
                 stops_date,
             ),
             "line_stops.csv": gtfs_source(
-                "Só dias úteis e linhas com o mesmo caminho em lines.geojson"
+                "Só dias úteis e linhas que mantêm as paradas de junho; distâncias das "
+                "linhas com caminho alterado medidas em lines.geojson"
             ),
             "line_hours.csv": gtfs_source("Só dias úteis; faixas de partida reunidas"),
             "divergence.csv": gtfs_source("Comparação com lines.geojson"),

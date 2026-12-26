@@ -4,6 +4,7 @@ stop_id,name,lat,lon,in_current_layer
 03gr,Terminal Alvorada :: Plataforma B9,-23.00133,-43.36601,True
 071g,Terminal Aroldo Melodia :: Plataforma A,-22.839544,-43.239374,True
 0k8e,Vila Militar,-22.86248,-43.402276,True
+0kfe,Terminal Alvorada :: Plataforma A12,-23.001088,-43.366492,True
 0pcp,Viana Júnior,-22.893831,-43.305585,True
 0t3k,Maurício de Lacerda,-22.827984,-43.353214,True
 0vnu,Represa dos Ciganos,-22.956797,-43.345217,True
@@ -462,6 +463,7 @@ stop_id,name,lat,lon,in_current_layer
 1161O00028C0,Passeio,-22.91401,-43.1771,True
 1161O00029C0,Rezende,-22.91138,-43.18243,True
 16lj,Meringuava,-22.9148,-43.374925,True
+1dq5,Engenho Novo,-22.834833,-43.409727,True
 1ew6,Teodoro da Silva,-22.91715,-43.24164,True
 1hty,Matias de Albuquerque,-22.8716,-43.366254,True
 1isr,Ismenia,-22.873885,-43.359504,True
@@ -573,6 +575,7 @@ stop_id,name,lat,lon,in_current_layer
 2020O00058S0,"BRS 1,2,3,I: Conde de Irajá",-22.955184,-43.19476,True
 2020O00059S0,"BRS 1,2,3,I: Nelson Mandela",-22.951101,-43.183259,True
 2020O00064S0,"BRS 1,2,3,I: Muniz Barreto",-22.94919,-43.18406,True
+2020O00065C0,Ponto Final: Rio Sul :: Linha 552,-22.95468,-43.17864,True
 2020O00070C0,Marechal Ramon Castilla,-22.95576,-43.17563,True
 2020O00072S0,"BRS 1,2,3,I: Visconde de Ouro Preto",-22.946944,-43.182126,True
 2020O00073S0,"BRS 1,2,3,I: Farani",-22.943226,-43.180742,True
@@ -944,6 +947,7 @@ stop_id,name,lat,lon,in_current_layer
 2033O00022S0,"BRS 2,3,4: Moraes e Silva",-22.91656,-43.22631,True
 2033O00025S9,"BRS 1,2,5,6,I: São Francisco Xavier",-22.920703,-43.223207,True
 2033O00026S9,"BRS 1,2,5,6,7,I: Carmela Dutra",-22.92097,-43.22676,True
+2033O00039C0,Ponto Final: Saens Peña :: Linha 639,-22.923392,-43.234752,True
 2033O00040S9,"BRS 1,2,3,4,5,6,I: Domício da Gama",-22.91704,-43.21443,True
 2033O00041S9,"BRS 1,2,5,6,I: Afonso Pena",-22.91847,-43.21807,True
 2033O00042S9,"BRS 1,2,5,6,7,I: Conselheiro Zenha",-22.92163,-43.22848,True
@@ -1049,6 +1053,7 @@ stop_id,name,lat,lon,in_current_layer
 2033O00243C0,Metrô Uruguai,-22.930695,-43.23786,True
 2033O00244S2,"BRS 2,3,4: Almirante Cóchrane",-22.918427,-43.224324,True
 2033O00245S0,"BRS 6,7: Benevenuto Berna",-22.91739,-43.225,True
+2033O00246C0,Ponto Final: Saens Peña :: Linha 665,-22.922176,-43.232577,True
 2033O00247C0,Ponto Final: Saens Peña :: Linha 410,-22.923941,-43.235854,True
 2033O00248P0,Terminal Prof. Carlos Manes Bandeira (Usina) :: Plat. B,-22.946307,-43.256828,True
 2033O00249P0,Terminal Prof. Carlos Manes Bandeira (Usina) :: Plat. C,-22.9463,-43.25666,True
@@ -1746,6 +1751,7 @@ stop_id,name,lat,lon,in_current_layer
 3049O00017C0,Arinos,-22.81292,-43.31864,True
 3049O00021C9,Jornalista Geraldo Rocha,-22.815794,-43.324724,True
 3049O00022C9,Ministro Artur Costa,-22.8145,-43.327,True
+3049O00025C0,Ponto Final: Jardim América :: Linha 774,-22.807253,-43.327419,True
 3049O00029C0,Ponto Final: Jardim América :: Linha 906,-22.810202,-43.329202,True
 3049O00030C0,Ponto Final: Jardim América :: Linha 775,-22.811163,-43.329832,True
 3049O00031C2,Ponto Final: Jardim América :: Linhas para o Centro,-22.810677,-43.329519,True
@@ -2516,7 +2522,10 @@ stop_id,name,lat,lon,in_current_layer
 3076O00106C2,Gustavo de Andrade,-22.838389,-43.324296,True
 3076O00107C1,Anhembi,-22.837192,-43.325098,True
 3076O00108C1,Visconde de São Leopoldo,-22.839499,-43.324013,True
+3076O00110C0,Tanabi,-22.845806,-43.321013,True
 3076O00110C2,Monsenhor Félix,-22.85123,-43.32847,True
+3076O00111C0,Eima,-22.847483,-43.319996,True
+3076O00112C0,Villagio Carioca,-22.849249,-43.318988,True
 3076O00112C1,Barroso Pereira,-22.8419,-43.32045,True
 3076O00114C2,Atiriba,-22.844034,-43.322854,True
 3076O00115C2,Barão de Jaguari,-22.8424,-43.32092,True
@@ -2745,6 +2754,7 @@ stop_id,name,lat,lon,in_current_layer
 3083O00062C0,Estação Otaviano,-22.86626,-43.33435,True
 3083O00063C0,Ponto Final: Madureira :: Madureira Shopping (Guarapari),-22.86989,-43.341363,True
 3083O00066C0,Ponto Final: Madureira :: Rua Antônio de Abreu,-22.86937,-43.34127,True
+3083O00067C0,"Ponto Final: Madureira :: Linhas 774, SV774 e 940",-22.870317,-43.341938,True
 3083O00070P0,Terminal Paulo da Portela :: Plataforma C,-22.878537,-43.3362,True
 3083O00072C0,Carolina Machado :: Linhas sentido Marechal Hermes,-22.87298,-43.342502,True
 3083O00073C0,Bornéo,-22.879302,-43.331783,True
@@ -3357,6 +3367,7 @@ stop_id,name,lat,lon,in_current_layer
 3107OY0049C9,Itaí,-22.82108,-43.39715,True
 3107OY0050C0,Oliveira Bueno,-22.81991,-43.39545,True
 3108O00004C0,João Espinardi,-22.83051,-43.39779,True
+3108O00005C0,Praça João Moreira,-22.82937,-43.39916,True
 3108O00006C0,João Roldão,-22.82737,-43.40085,True
 3108O00007C0,Estação Anchieta :: Sul,-22.825555,-43.402291,True
 3108O00008C0,Elzo Ferreira,-22.83604,-43.41098,True
@@ -3450,6 +3461,7 @@ stop_id,name,lat,lon,in_current_layer
 3110O00062C2,Aratangi,-22.834764,-43.340982,True
 3111O00002C0,Conjunto Amarelinho,-22.826264,-43.338943,True
 3111O00005C0,Hospital Municipal Ronaldo Gazolla,-22.825911,-43.348179,True
+3111O00008C1,Passarela 28,-22.827896,-43.343326,True
 3112O00002C1,João Paulo,-22.8366,-43.363926,True
 3112O00004C0,Parque Madureira - Acesso Guadalupe,-22.844197,-43.361827,True
 3112O00005C0,Luís Mário,-22.84013,-43.36225,True
@@ -3505,10 +3517,14 @@ stop_id,name,lat,lon,in_current_layer
 3114O00029C0,Lenir Liberato da Silva,-22.81606,-43.38377,True
 3114O00030C0,Astorga,-22.8161,-43.38584,True
 3114O00031C0,Metrô Engenheiro Rubens Paiva,-22.81598,-43.35826,True
+3114O00034C9,Netuno,-22.8054,-43.35715,True
+3114O00035C9,Leão Veloso,-22.80574,-43.36058,True
 3114O00037C0,Final Feliz II,-22.81952,-43.35437,True
 3114O00038C0,Palas,-22.81825,-43.35737,True
 3114O00041C0,Juno,-22.81014,-43.36163,True
 3114O00043C0,Shopping Nova Pavuna,-22.8053,-43.36312,True
+3114O00045C9,Jurena de Matos,-22.80683,-43.35985,True
+3114O00046C9,Mercúrio,-22.80568,-43.35674,True
 3114O00051C0,Iguaba Grande,-22.81632,-43.3804,True
 3114O00052C0,Ponto Final: Pavuna :: Judite Guerra (Linha 399),-22.806672,-43.366375,True
 3114O00053C0,Grumata,-22.82024,-43.37031,True
@@ -3527,13 +3543,18 @@ stop_id,name,lat,lon,in_current_layer
 3114O00070C0,Darwin Brandão,-22.82041,-43.36273,True
 3114O00071C0,Volta Redonda,-22.81968,-43.35959,True
 3114O00072C0,Pastor Martin Luther King Júnior,-22.819117,-43.357592,True
+3114O00073C9,Praça Copérnico,-22.807111,-43.363674,True
 3114O00075C0,Ponto Final: Pavuna :: Comendador Guerra (Linha 793),-22.806333,-43.36778,True
 3114O00080C0,Metrô Pavuna,-22.806945,-43.364935,True
+3114O00083C0,Sargento Wilson Ramos,-22.80565,-43.35195,True
 3114O00088C0,Ponto Final: Pavuna :: Comendador Guerra (Linha 779),-22.806096,-43.367598,True
 3114O00089C0,Ponto Final: Pavuna :: Praça Copérnico (Linha 946),-22.806743,-43.364498,True
+3114O00090C0,Ponto Final: Pavuna :: Mercúrio,-22.806076,-43.363787,True
 3114O00092C1,Ponto Final: Pavuna :: Linha 687,-22.804244,-43.364479,True
 3114O00094C0,Sargento Basileu da Costa,-22.805154,-43.361921,True
 3114O00097C0,Ibiruba,-22.818882,-43.34987,True
+3114O00098C0,Atualfo Alves,-22.808899,-43.352751,True
+3114O00099C0,Praça do Chico,-22.810605,-43.352971,True
 3114O00100C0,Renovação,-22.81599,-43.350784,True
 3114O00110C1,Ponto Final: Pavuna :: Linha 920,-22.804402,-43.363139,True
 3114O00111C1,Ponto Final: Pavuna :: Linha 688,-22.804257,-43.364367,True
@@ -3541,6 +3562,9 @@ stop_id,name,lat,lon,in_current_layer
 3114O00115C2,Ponto Final: Pavuna :: Judite Guerra (Linha 384),-22.807205,-43.366805,True
 3114O00116C1,Ponto Final: Pavuna :: Linha 919,-22.804386,-43.36326,True
 3114O00117C0,Praça Copérnico,-22.807165,-43.363744,True
+3114OY0032C9,Herculano Pinheiro,-22.80495,-43.35231,True
+3114OY0033C9,CMS Nascimento Gurgel,-22.80513,-43.35423,True
+3114OY0082C9,CMS Nascimento Gurgel,-22.80527,-43.35395,True
 3155O00001C0,GRES Unidos do Jacarezinho,-22.882581,-43.254845,True
 3155O00002C0,Santo Antônio,-22.88517,-43.25266,True
 3155O00003C0,Colégio Estadual Compositor Luiz Carlos da Vila,-22.886927,-43.250822,True
@@ -4651,6 +4675,7 @@ stop_id,name,lat,lon,in_current_layer
 4r7b,Sargento Antônio Ernesto,-22.813429,-43.35975,True
 4str,Jorge Figueiredo,-22.949243,-43.335842,True
 4un5,15° Gerência de Conservação,-22.922162,-43.353727,True
+4wez,Terminal Alvorada :: Plataforma A19,-23.001118,-43.367816,True
 4xk6,Alexandre Ramos,-22.923964,-43.357233,True
 4y4h,Residencial Flor de Laranjeira,-22.944038,-43.582066,True
 50m1,Boulevard da Barra Olímpica,-22.984524,-43.425073,True
@@ -5280,6 +5305,7 @@ stop_id,name,lat,lon,in_current_layer
 5141O00271C0,Itajamirim,-22.844658,-43.46701,True
 5141O00272C0,Marliéria,-22.851911,-43.465365,True
 5141O00274C0,Luiz Simões Lopes,-22.852024,-43.465311,True
+5141O00277C0,Ponto Final: Bangu :: Bangu Shopping (Rua dos Açudes),-22.87913,-43.4689,True
 5141O00278C0,Ponto Final: Senador Camará :: Linha 926,-22.86894,-43.48313,True
 5141O00282P0,Ponto Final: Bangu :: Praça Horácio Hora,-22.8749,-43.46257,True
 5141O00283C0,Ponto Final: Jardim Bangu :: Roque Barbosa,-22.8435,-43.46768,True
@@ -5405,6 +5431,11 @@ stop_id,name,lat,lon,in_current_layer
 5143O00042C0,Gravata,-22.871724,-43.509797,True
 5144BM0001U1,Campo Grande,-22.90172,-43.5548,True
 5144BM0001U2,Campo Grande,-22.90181,-43.55477,True
+5144BM0002U2,Prefeito Alim Pedro,-22.903663,-43.566408,True
+5144BM0004U1,Pina Rangel,-22.907485,-43.575619,True
+5144BM0004U2,Pina Rangel,-22.907539,-43.575991,True
+5144BM0005U1,Parque Esperança,-22.906941,-43.571604,True
+5144BM0006U1,Cândido Magalhães,-22.907712,-43.563965,True
 5144O00001C0,Praça Dom João Esberard,-22.90602,-43.56249,True
 5144O00003C0,Campo Formoso,-22.94472,-43.576672,True
 5144O00004C0,Irlando Regis,-22.943025,-43.576013,True
@@ -5925,6 +5956,16 @@ stop_id,name,lat,lon,in_current_layer
 5145O00044C9,Padre Luís Riou,-22.89798,-43.53741,True
 5145O00045C9,Moriçaba,-22.89666,-43.53598,True
 5145O00047C0,Padre Luís Riou,-22.90343,-43.53659,True
+5146BM0001U1,São Jorge,-22.910821,-43.584046,True
+5146BM0001U2,São Jorge,-22.910877,-43.584361,True
+5146BM0002U1,Ana Gonzaga,-22.911281,-43.58959,True
+5146BM0002U2,Ana Gonzaga,-22.911357,-43.589927,True
+5146BM0003U1,Inhoaíba - Parque Oeste,-22.913292,-43.595558,True
+5146BM0003U2,Inhoaíba - Parque Oeste,-22.913409,-43.595897,True
+5146BM0004U1,Vilar Carioca,-22.914191,-43.601119,True
+5146BM0004U2,Vilar Carioca,-22.914158,-43.601494,True
+5146BM0005U1,Icurana,-22.915049,-43.605576,True
+5146BM0005U2,Icurana,-22.915134,-43.605996,True
 5146O00001C9,Estação Icurana,-22.914915,-43.604684,True
 5146O00002C0,Estação Vilar Carioca,-22.914328,-43.600574,True
 5146O00003C0,Estação Inhoaíba / Parque Oeste,-22.913214,-43.594989,True
@@ -5970,6 +6011,10 @@ stop_id,name,lat,lon,in_current_layer
 5146O00054C9,Adonai Supermercados - Inhoaíba,-22.893591,-43.593865,True
 5146O00055C9,Riachão de Jacuípe,-22.898918,-43.594474,True
 5146O00056C9,General Armando Gusmão,-22.907959,-43.59765,True
+5147BM0001U1,Cosmos,-22.91573,-43.615921,True
+5147BM0001U2,Cosmos,-22.915585,-43.616306,True
+5147BM0002U1,Parque São Paulo,-22.916315,-43.622184,True
+5147BM0002U2,Parque São Paulo,-22.916224,-43.622518,True
 5147O00002C0,Paverama,-22.88548,-43.609991,True
 5147O00003C9,Moirabá,-22.886252,-43.605072,True
 5147O00009C9,Amaporã,-22.904946,-43.617185,True
@@ -6047,6 +6092,8 @@ stop_id,name,lat,lon,in_current_layer
 5147O00107C9,Ivatuva,-22.894187,-43.605092,True
 5147O00108C9,Pocinhos,-22.892527,-43.607518,True
 5147O00109C9,Cipotânea,-22.894167,-43.610671,True
+5148BM0001U1,Júlia Miguel,-22.915634,-43.627777,True
+5148BM0001U2,Júlia Miguel,-22.915665,-43.628175,True
 5148BM0002U1,Santa Eugênia,-22.916783,-43.632609,True
 5148BM0002U2,Santa Eugênia,-22.916824,-43.633009,True
 5148BM0003U1,31 de Outubro,-22.918228,-43.638987,True
@@ -6153,6 +6200,14 @@ stop_id,name,lat,lon,in_current_layer
 5149BM0004U2,Cesarão II,-22.93344,-43.66209,True
 5149BM0005U1,Cesarão I,-22.934545,-43.665283,True
 5149BM0005U2,Cesarão I,-22.934667,-43.665444,True
+5149BO0001U1,Santa Cruz,-22.916685,-43.683705,True
+5149BO0001U2,Santa Cruz,-22.91754,-43.6834,True
+5149BO0002U1,General Olímpio,-22.92227,-43.67969,True
+5149BO0002U2,General Olímpio,-22.92224,-43.67961,True
+5149BO0003U1,Gastão Rangel,-22.92753,-43.67767,True
+5149BO0003U2,Gastão Rangel,-22.92748,-43.67758,True
+5149BO0004U1,Cajueiros,-22.93089,-43.67349,True
+5149BO0004U2,Cajueiros,-22.93083,-43.67346,True
 5149BO0006U1,Santa Veridiana,-22.94054,-43.66518,True
 5149BO0006U2,Santa Veridiana,-22.94048,-43.66514,True
 5149BO0007U1,Vendas de Varanda,-22.95094,-43.65081,True
@@ -6287,6 +6342,8 @@ stop_id,name,lat,lon,in_current_layer
 5149O00156C9,Praça Rua Um,-22.93422,-43.65441,True
 5149O00157C9,Canal Dois,-22.93591,-43.65494,True
 5149O00158C9,Cesarão :: Linha 2303,-22.93746,-43.65527,True
+5149O00160C9,Pereira Leite,-22.880831,-43.671857,True
+5149O00161C9,Bandeirantes,-22.88804,-43.671163,True
 5149O00165C0,Estação Cesarão III,-22.93178,-43.65764,True
 5149O00167C0,Estação Cesarão II,-22.93332,-43.66208,True
 5149O00168C9,Estação Cesarão I,-22.93461,-43.66553,True
@@ -6300,6 +6357,9 @@ stop_id,name,lat,lon,in_current_layer
 5149O00176C9,Franciscano,-22.910413,-43.674766,True
 5149O00177C9,Marquês de Barbacena,-22.91137,-43.67885,True
 5149O00178C9,Padre Guilherme Decaminada,-22.89279,-43.67436,True
+5149O00179C9,José Pedro Alves,-22.8913,-43.67341,True
+5149O00180C9,Joana D'Arc,-22.889274,-43.671937,True
+5149O00181C9,Bandeirantes,-22.888092,-43.671077,True
 5149O00183C9,Professor Henrique de Aragão,-22.916251,-43.689614,True
 5149O00184C9,Verdade,-22.918053,-43.692908,True
 5149O00185C9,Base Aérea de Santa Cruz,-22.922397,-43.700582,True
@@ -6310,6 +6370,7 @@ stop_id,name,lat,lon,in_current_layer
 5149O00190C9,Praça Rua Um,-22.93382,-43.654334,True
 5149O00193C9,Estação Santa Cruz :: Norte,-22.915233,-43.685275,True
 5149O00203C9,Estação Santa Cruz :: Sul,-22.91555,-43.68352,True
+5149O00207C0,Ponto Final: Aterrado do Leme,-22.88675,-43.65606,True
 5149O00216C9,Ternium Brasil,-22.902125,-43.720538,True
 5149O00218C9,Loteamento Campo Verde,-22.90598,-43.707962,True
 5149O00219C9,Canal Dois,-22.93586,-43.65477,True
@@ -6321,6 +6382,7 @@ stop_id,name,lat,lon,in_current_layer
 5149O00225C9,Aterrado do Leme,-22.887251,-43.655915,True
 5149O00228C9,Martim Francisco,-22.915671,-43.685866,True
 5149O00230C0,Terminal Rodoviário Urbano Álvaro Alberto,-22.9151,-43.68275,True
+5149O00231C0,Leme II,-22.88424,-43.6583,True
 5149O00233C0,Ponto Final: São Fernando,-22.88985,-43.71744,True
 5149O00234C0,Ponto Final: Cesarão :: Rua 36,-22.93561,-43.65622,True
 5149O00236C0,Dover,-22.934396,-43.668971,True
@@ -6367,6 +6429,12 @@ stop_id,name,lat,lon,in_current_layer
 5149O00305C0,Rocha Lima,-22.922302,-43.671128,True
 5149O00306C0,Vila Verde,-22.921474,-43.665746,True
 5149O00307C0,Vinte,-22.922295,-43.658614,True
+5149O00308C9,Cortume,-22.885792,-43.669519,True
+5149O00309C9,Jardim da Vitória,-22.879468,-43.673706,True
+5149O00310C9,Praça dos Jesuítas,-22.8733,-43.67617,True
+5149O00311C9,Praça dos Jesuítas,-22.873175,-43.676268,True
+5149O00312C9,Jardim da Vitória,-22.879793,-43.673455,True
+5149O00319C0,Centro Municipal de Saúde Aloysio Amancio da Silva,-22.88528,-43.66854,True
 5150O00001C9,São Domingos Sávio,-22.95037,-43.68156,True
 5150O00002C9,Constança,-22.95197,-43.68241,True
 5150O00003C0,Rubim Aquino,-22.9541,-43.68484,True
@@ -6484,6 +6552,9 @@ stop_id,name,lat,lon,in_current_layer
 5151BO0003U1,Terminal Mato Alto :: Linha 25,-22.993656,-43.597024,True
 5151BO0003U2,Terminal Mato Alto :: Linha 13,-22.993125,-43.597504,True
 5151BO0003X1,Terminal Mato Alto,-22.993332,-43.597388,True
+5151BO0003X2,Terminal Mato Alto,-22.993437,-43.59714,True
+5151BO0004U1,Embrapa,-22.99965,-43.58229,True
+5151BO0004U2,Embrapa,-22.99957,-43.58221,True
 5151BO0005U1,CTEx.,-23.00527,-43.55841,True
 5151BO0005U2,CTEx.,-23.00518,-43.55837,True
 5151BO0006U1,Ilha de Guaratiba,-23.00952,-43.53988,True
@@ -6731,6 +6802,7 @@ stop_id,name,lat,lon,in_current_layer
 5151O00331C0,Letícia,-22.955962,-43.605263,True
 5151O00332C0,Barra do Garças,-22.96115,-43.605619,True
 5151O00333C9,Jorge Sampaio,-22.943809,-43.56133,True
+5151O00336C0,Ponto Final: Largo do Correia,-22.955618,-43.576295,True
 5151O00337C2,Roberto Burle Marx,-23.011177,-43.541955,True
 5152O00001C0,"Roberto Burle Marx, 7876",-23.05568,-43.558478,True
 5152O00002C0,"Roberto Burle Marx, 7160",-23.049964,-43.552657,True
@@ -6907,6 +6979,7 @@ cbu4,Estação Anchieta :: Norte,-22.825031,-43.402288,True
 ceet,Terminal Alvorada :: Plataforma B3,-23.001306,-43.364808,True
 cf31,Meringuava,-22.914173,-43.38789,True
 chen,Campinas do Sul,-22.946066,-43.384155,True
+ckxe,General Correia e Castro,-22.81784,-43.318854,True
 clry,Torre,-22.872248,-43.511503,True
 cnv9,Pedro Moura,-23.019051,-43.45176,True
 cpdx,Matias de Albuquerque,-22.871656,-43.366344,True
@@ -6914,6 +6987,7 @@ cpte,José Botelho Souza,-22.98036,-43.293184,True
 cq5g,Adão Pereira Nunes,-23.010774,-43.370846,True
 crsv,CIEP Zumbi dos Palmares,-22.826946,-43.356269,True
 csie,Praia da Barra - Posto 6,-23.010471,-43.342274,True
+cukh,Capitão Paulo,-22.829298,-43.410013,True
 d0hb,Ponto Final: Cidade de Deus :: Linhas 550 e 558,-22.946253,-43.360483,True
 d0hw,Mário Olinto,-22.945286,-43.330397,True
 d1mv,18° Batalhão de Polícia Militar,-22.926318,-43.344006,True
@@ -6932,6 +7006,7 @@ dies,Passarela 9,-22.856472,-43.248027,True
 djnq,Gurupi,-22.92074,-43.260348,True
 djub,Capuri,-22.996211,-43.260525,True
 drmc,Comendador Siqueira,-22.930219,-43.34793,True
+dvwu,São Francisco Xavier,-22.916174,-43.225247,True
 dxd7,Terminal Deodoro :: Plataforma E7,-22.853977,-43.384031,True
 dyls,Olímpia do Couto,-22.934839,-43.351358,True
 dyxe,Terminal Gentileza :: Plataforma A3,-22.899119,-43.211817,True
@@ -6949,6 +7024,7 @@ ejlo,Almirante Mariath (Portão 24) :: Linhas Municipais,-22.89211,-43.214487,Tr
 elyv,Subida do Pinheiro,-22.971714,-43.33331,True
 epai,Ponto Final: Guaratiba :: Cabuçu de Baixo,-22.947527,-43.579502,True
 epuw,EDI Borel,-22.941447,-43.253822,True
+eqfv,Capitão Paulo,-22.829258,-43.410107,True
 ewn2,EDI Borel,-22.941104,-43.25361,True
 ey2v,Terminal Gentileza :: Plataforma B3,-22.899015,-43.211691,True
 eylv,José Augusto Rodrigues,-22.97361,-43.372698,True
@@ -6958,6 +7034,7 @@ f9ue,Rua João Alberto Carvalho & Avenida Pastor Martin Luther King Júnior,-22.
 fbm0,"Bandeirantes, 25179",-22.979533,-43.504046,True
 fc04,Arroio Fundo,-22.958153,-43.35838,True
 fcs4,Terminal Deodoro :: Plataforma F2,-22.853631,-43.384291,True
+fdoh,Clara Borges,-22.827049,-43.409971,True
 fevs,Borges,-22.912336,-43.679322,True
 ffqy,Comendador Siqueira,-22.930044,-43.347567,True
 fign,Pérolas,-22.992896,-43.648084,True
@@ -6965,6 +7042,7 @@ flnf,Vítor de Angelis,-22.948439,-43.333369,True
 fnc4,Eugênio Lyra Neto,-23.010367,-43.34851,True
 ftmp,Padre Boss,-22.810263,-43.327116,True
 fuqz,Ponto final :: Rio das Pedras,-22.980162,-43.326849,True
+fwqz,Shopping Via Brasil,-22.821582,-43.319918,True
 fze2,Antônio Cordeiro,-22.940808,-43.339241,True
 g2tn,Escola Municipal Prefeito João Carlos Vital,-22.92427,-43.691044,True
 gdn7,Tirol :: Linhas via Geremário Dantas,-22.939158,-43.33681,True
@@ -6987,6 +7065,7 @@ hwwo,Jacob Gorender,-23.015623,-43.473209,True
 i0a0,Terminal Deodoro :: Plataforma F11,-22.853878,-43.383693,True
 i1wv,Ibirapuitã,-22.842174,-43.349276,True
 i2lv,Terminal Aroldo Melodia :: Linhas sentido Centro e Zona Norte,-22.839368,-43.239685,True
+i5p2,Engenheiro Armindo Rangel,-22.831067,-43.411096,True
 i6vi,Marcelo Roberto,-23.010433,-43.353129,True
 icx4,Jairo Nascimento,-22.833498,-43.365262,True
 id2u,Clínica da Família Otto Alves de Carvalho,-22.972026,-43.336921,True
@@ -7060,6 +7139,7 @@ nbes,Engenho Novo,-22.82851,-43.40726,True
 nf87,Pau-Ferro,-22.926011,-43.347526,True
 nffo,CIEP Antônio Candeia Filho,-22.828819,-43.344412,True
 noch,Gláucio Gil,-23.022156,-43.457293,True
+nphp,Leopoldina Borges,-22.827056,-43.409892,True
 nsbf,Terminal Gentileza :: Plataforma B12,-22.899904,-43.210618,True
 nt65,Belle Mont Residencial,-22.931792,-43.3318,True
 nuly,Marquês Rebelo,-22.914976,-43.177986,True
@@ -7068,6 +7148,7 @@ o25h,Terminal Deodoro :: Plataforma E5,-22.853915,-43.38417,True
 o27j,Estação Catedral do Recreio,-23.004344,-43.43501,True
 o4ce,Praça Valdir Vieira,-22.912214,-43.388966,True
 o7du,Terminal Deodoro :: Plataforma F8,-22.853794,-43.383881,True
+oawp,Conselheiro Meirelles,-22.812503,-43.321415,True
 oazv,Engenheiro Souza Filho,-22.985311,-43.329534,True
 obld,Paróquia Nossa Sra. da Luz,-22.968761,-43.279068,True
 og0e,Projetada B,-22.829791,-43.39213,True
@@ -7082,12 +7163,14 @@ ov4g,Terminal Deodoro :: Plataforma E8,-22.854009,-43.383956,True
 ozul,Parque Piedade - Arlindo Cruz,-22.892359,-43.307497,True
 p2o9,Estação Terminal Mato Alto,-22.993459,-43.597527,True
 p35k,João Barbalho,-22.893584,-43.321737,True
+p38i,Marechal Antônio Souza,-22.818714,-43.31664,True
 p6of,Garagem Expresso Recreio,-23.012531,-43.540902,True
 p9qq,"Cantagalo, 1545",-22.929042,-43.587278,True
 pby1,Doutor Raymundo Veras,-23.029739,-43.480209,True
 pr4l,Diderot,-22.86762,-43.559307,True
 psrb,Terminal Deodoro :: Plataforma D4,-22.853591,-43.384143,True
 pub7,Uruçanga,-22.948749,-43.339214,True
+pzd5,Cari Levi,-22.816724,-43.319744,True
 q404,Doutor Raymundo Veras,-23.030202,-43.479952,True
 q4lp,Surumu,-22.99898,-43.634622,True
 qb7l,Clínica da Família Assis Valente,-22.811201,-43.226886,True
@@ -7099,6 +7182,7 @@ qfjt,Terminal Gentileza :: Plataforma B6,-22.899341,-43.211302,True
 qhgq,Estação Piedade :: Sul,-22.89085,-43.309453,True
 qkqu,Tereza Cavalcânti,-22.887515,-43.304291,True
 qloe,Terminal Curral Falso :: Linhas 804 e 807,-22.93708,-43.667639,True
+qnev,Terminal Alvorada :: Plataforma A2,-23.001055,-43.364593,True
 qr92,Frederico Edelweiss,-22.821982,-43.391973,True
 qrqv,Ponto Final :: Linhas 863 e SV863,-22.967067,-43.335606,True
 qy18,Rio das Pedras Shopping,-22.97183,-43.331991,True
@@ -7117,6 +7201,7 @@ rkht,Grand Park Residencial,-22.94057,-43.58109,True
 rm1a,Sá Freire,-22.892059,-43.220848,True
 rmb1,Rampa de Voô Livre da Pedra Bonita,-22.982488,-43.276093,True
 rnxp,Ponto Final :: Mendanha,-22.843647,-43.534023,True
+rpe4,Visconde de Cairu,-22.913698,-43.223074,True
 rsez,Terminal Mato Alto: Norte :: Linhas 853 e SV853,-22.993955,-43.595893,True
 rtph,Luiz Eduardo Bahia,-22.930427,-43.332854,True
 rtq7,Unicenter,-22.942151,-43.34142,True
@@ -7139,6 +7224,7 @@ t9oc,Deputado Hilton Gama,-22.833221,-43.395625,True
 ta8k,Ivan Pessoa,-22.874149,-43.520115,True
 teby,Terminal Deodoro :: Plataforma E11,-22.854095,-43.383736,True
 tfa7,Casa Branca,-22.936393,-43.246908,True
+thnu,Engenheiro Armindo Rangel,-22.831024,-43.411171,True
 tiy6,Terminal Alvorada :: Plataforma B13,-23.001337,-43.366596,True
 tkez,Praça Esplanada,-22.825541,-43.279427,True
 tkqx,Sangue Latino,-22.834064,-43.365339,True
@@ -7184,6 +7270,7 @@ xkag,Tiboim,-22.82467,-43.281,True
 xkbl,Terminal Mato Alto: Norte :: Linha 883,-22.993854,-43.59607,True
 xkiz,Prefeito Sá Lessa,-22.826571,-43.35842,True
 xl0i,Condomínio Pontões da Barra,-23.004717,-43.430698,True
+xpj6,Cari Levi,-22.81674,-43.319634,True
 xq4t,Vítor de Angelis,-22.948405,-43.332945,True
 xv82,Shopping Via Brasil,-22.821186,-43.320256,True
 xvp6,Estádio Olímpico Nilton Santos :: Portão Oeste,-22.891878,-43.294775,True

@@ -40,7 +40,7 @@ How it chooses:
 
 | Topic | Rule |
 |---|---|
-| Lines | The 423 whose path is the same since June (see [below](#bus-lines-what-changed-since-june-2026)) |
+| Lines | The 423 whose path is the same since June, and 24 whose path changed but still has all their June stops (see [below](#bus-lines-what-changed-since-june-2026)) |
 | Walk | Every line up to 1 km away in a straight line, at each end, so that they can be compared. `long_walk` is `true` when either walk is over 400 m |
 | No line within 1 km | The one line with the shortest walk, however long it is, with `walk_limit_m` set to `null` |
 | Time | The time must be within the hours when buses leave the first stop. The response has these hours, and says when the time is in their first or last hour. When a line serves fewer stops at certain times, the hours are those of the two stops chosen |
@@ -159,7 +159,7 @@ The notebook opens the file of 2026-12-25, which its text describes. With a newe
 
 ## Bus lines: what changed since June 2026
 
-GTFS is the standard format for public transport data. Rio's file has the order of the stops, but dates from 2026-06-10. SMTR's layers have the current paths (edited on 2026-12-14), but not the order of the stops. The project uses both: the map shows the current paths, and the search only covers lines whose path is still the same.
+GTFS is the standard format for public transport data. Rio's file has the order of the stops, but dates from 2026-06-10. SMTR's layers have the current paths (edited on 2026-12-14), but not the order of the stops. The project uses both: the map shows the current paths, and the search covers the lines whose June stops still fit them.
 
 | June codes | Count |
 |---|---|
@@ -170,6 +170,8 @@ GTFS is the standard format for public transport data. Rio's file has the order 
 | **Total** | **494** |
 
 The current layer has 501 codes, 19 of them with no match in June. A path counts as changed when more than 200 m of it lies over 50 m away from the other path, or when a direction was added or removed. SMTR swapped the two direction ids of a few lines, such as 696; the June data is adjusted to match.
+
+Of the 58 lines with a changed path, 24 are in the search, such as 302, 639 and 665. In every direction, all their June stops are up to 50 m from the current path, which passes them in the same order. Their distances are measured on the current path. The other 34, the 19 new lines and the one not compared are only on the map.
 
 Codes with letters are kinds of service, not separate lines. The files give the line number and the kind of service in Portuguese:
 
@@ -189,6 +191,7 @@ Known limits:
 - "Same path" means the two sources agree, not that someone checked it on the street. The press reported changes to SN355 and 857 in July 2026 that do not appear in the current layer.
 - A code missing from the current layer may still run: the layer only covers the latest operating plan.
 - Some "new" lines may be old ones under another code, such as 498 and LECD152. Only matches found in SMTR's data or in a cited source are used.
-- Stops created after June are not in the search. Three stops missing from the current layer were kept because the bus still passes by them (`in_current_layer` is `False`).
-- Distances in `line_stops.csv` (`meters`) are the planned ones from June, counted from the first stop.
+- Stops created after June are not in the search. This includes the ones on the new parts of the 24 changed lines: 807 and 809 now go farther than their last June stop, 809 by about 4 km. Three stops missing from the current layer were kept because the bus still passes by them (`in_current_layer` is `False`).
+- Distances in `line_stops.csv` (`meters`) are counted from the first stop. They are the planned ones from June or, for the 24 changed lines, measured on the current path. In 208 stop lists of unchanged lines, this measure was typically 37 m off the planned distance, and at most 572 m. Line 809 passes the stop Aterrado do Leme twice, 2.6 km apart, and only the second time counts.
+- The June hours are out of date for some lines. Of the 269 lines with the same path that [SMTR's operating plan of 2026-12-12](https://transportes.prefeitura.rio/linhas-de-onibus/) also covers, 38 now have departures at times when the search says they do not run. Others lost hours: 634 no longer runs overnight, but the search still shows it.
 - Service hours are from June, for weekdays, and show when buses leave the first stop. Some lines serve fewer stops at certain times, such as BRT lines overnight: `pattern` links each window to its list of stops. They tell whether a line is running at a given time, not how long the wait is: 45 lines have planned intervals of over an hour at some point.

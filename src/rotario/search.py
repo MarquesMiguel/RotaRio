@@ -84,11 +84,12 @@ def load_network(folder):
     for *key, start, end in read("line_hours.csv").itertuples(index=False):
         windows[tuple(key)].append((minutes(start), minutes(end)))
 
+    in_search = set(line_stops["code"])
     names, paths, unchecked = {}, defaultdict(list), []
     lines = gpd.read_file(folder / "lines.geojson").to_crs(METRIC_CRS)
     for line in lines[lines["day"] == "U"].itertuples():
         name = line_name(line.number, line.type, line.service)
-        if line.status == "same":
+        if line.code in in_search:
             names[line.code, line.direction] = name
             paths[line.code, line.direction].append(line)
         else:
