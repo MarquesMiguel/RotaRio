@@ -16,5 +16,55 @@
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
     "retrieved": "2026-12-25",
     "changes": "Contornos simplificados"
+  },
+  "lines.geojson": {
+    "name": "Itinerários de Serviços de Ônibus Regulares",
+    "url": "https://www.arcgis.com/home/item.html?id=1bf2032a693746a68b70c2a3b2544859",
+    "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "retrieved": "2026-12-25",
+    "changes": "Contornos simplificados; tipo de serviço por extenso; situação desde o GTFS",
+    "data_date": "2026-12-14"
+  },
+  "stops.csv": {
+    "name": "Pontos de Parada da rede de transporte público por ônibus (SPPO)",
+    "url": "https://www.arcgis.com/home/item.html?id=fd07613c9a1c45299389c0f7cff8e2a0",
+    "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "retrieved": "2026-12-25",
+    "changes": "Só paradas usadas em line_stops.csv; as ausentes desta camada vêm do GTFS",
+    "data_date": "2026-12-14"
+  },
+  "line_stops.csv": {
+    "name": "GTFS do Rio de Janeiro",
+    "url": "https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd",
+    "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "retrieved": "2026-12-25",
+    "changes": "Só dias úteis e linhas com o mesmo caminho em lines.geojson",
+    "data_date": "2026-06-10"
+  },
+  "line_hours.csv": {
+    "name": "GTFS do Rio de Janeiro",
+    "url": "https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd",
+    "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "retrieved": "2026-12-25",
+    "changes": "Só dias úteis; faixas de partida reunidas",
+    "data_date": "2026-06-10"
+  },
+  "divergence.csv": {
+    "name": "GTFS do Rio de Janeiro",
+    "url": "https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd",
+    "credit": "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro",
+    "license": "CC BY 4.0",
+    "license_url": "https://creativecommons.org/licenses/by/4.0/",
+    "retrieved": "2026-12-25",
+    "changes": "Comparação com lines.geojson",
+    "data_date": "2026-06-10"
   }
 }
