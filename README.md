@@ -40,7 +40,7 @@ How it chooses:
 
 | Topic | Rule |
 |---|---|
-| Lines | The 423 whose path is the same since June, and 24 whose path changed but still has all their June stops (see [below](#bus-lines-what-changed-since-june-2026)) |
+| Lines | 443: those whose path is the same since June, or changed but still has all their June stops, without the four that left SMTR's operating plan (see [below](#bus-lines-what-changed-since-june-2026)) |
 | Walk | Every line up to 1 km away in a straight line, at each end, so that they can be compared. `long_walk` is `true` when either walk is over 400 m |
 | No line within 1 km | The one line with the shortest walk, however long it is, with `walk_limit_m` set to `null` |
 | Time | The time must be within the hours when buses leave the first stop. The response has these hours, and says when the time is in their first or last hour. When a line serves fewer stops at certain times, the hours are those of the two stops chosen |
@@ -78,7 +78,8 @@ uv run python -m rotario.lines
 | Neighborhood boundaries | [Prefeitura da Cidade do Rio de Janeiro (IPP/Data.Rio)](https://www.arcgis.com/home/item.html?id=dc94b29fc3594a5bb4d297bee0c9a3f2) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outlines simplified |
 | Bus paths (`lines.geojson`) | [SMTR, bus itineraries](https://www.arcgis.com/home/item.html?id=1bf2032a693746a68b70c2a3b2544859) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outlines simplified; service type and status added |
 | Bus stops (`stops.csv`) | [SMTR, bus stops](https://www.arcgis.com/home/item.html?id=fd07613c9a1c45299389c0f7cff8e2a0) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Only stops in `line_stops.csv`; the ones missing from this layer come from the GTFS |
-| Stop order and distances, service hours and change report (`line_stops.csv`, `line_hours.csv`, `divergence.csv`) | [SMTR, GTFS](https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Weekdays only; compared with the bus paths |
+| Stop order and distances, service hours and change report (`line_stops.csv`, `line_hours.csv`, `divergence.csv`) | [SMTR, GTFS](https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Weekdays only; compared with the bus paths; hours corrected with the plans below |
+| Departures by time of day (used in `line_hours.csv`) | [SMTR, operating plans](https://transportes.prefeitura.rio/linhas-de-onibus/) | None stated in the plans | Only the corrected hours are published, not the plans |
 
 SMTR is Rio's Municipal Department of Transport. The dates of each download and of the source data are in `published/sources.json`.
 
@@ -169,9 +170,11 @@ GTFS is the standard format for public transport data. Rio's file has the order 
 | Not compared: no weekday trips | 1 |
 | **Total** | **494** |
 
+The 423 and the 24 changed lines described below are candidates for the search. Four of these 447 are left out for now, because they are not in [the operating plan](#service-hours).
+
 The current layer has 501 codes, 19 of them with no match in June. A path counts as changed when more than 200 m of it lies over 50 m away from the other path, or when a direction was added or removed. SMTR swapped the two direction ids of a few lines, such as 696; the June data is adjusted to match.
 
-Of the 58 lines with a changed path, 24 are in the search, such as 302, 639 and 665. In every direction, all their June stops are up to 50 m from the current path, which passes them in the same order. Their distances are measured on the current path. The other 34, the 19 new lines and the one not compared are only on the map.
+Of the 58 lines with a changed path, 24 can be in the search, such as 302, 639 and 665. In every direction, all their June stops are up to 50 m from the current path, which passes them in the same order. Their distances are measured on the current path. The other 34, the 19 new lines and the one not compared are only on the map.
 
 Codes with letters are kinds of service, not separate lines. The files give the line number and the kind of service in Portuguese:
 
@@ -186,6 +189,22 @@ Codes with letters are kinds of service, not separate lines. The files give the 
 
 SN, SV, SP and SR are defined in [Resolução SMTR 3529/2022](https://transportes.prefeitura.rio/wp-content/uploads/sites/31/2022/06/RESOLUC%CC%A7A%CC%83O-SMTR-No-3529-DE-13-DE-JUNHO-DE-2022.pdf) and LECD in [3756/2024](https://transportes.prefeitura.rio/wp-content/uploads/sites/31/2024/07/RESOLUCAO-SMTR-No-3.756-DE-11-DE-JULHO-DE-2024.pdf).
 
+### Service hours
+
+The June GTFS has the hours to the minute, but some changed. SMTR's operating plans, in PDF, are newer and say how many buses leave in each time band: every hour from 21:00 to 6:00, and every 3 hours from 6:00 to 21:00. The project uses the plan of 2026-12-18 and, for the lines of the new Sistema Rio, the one of 2026-08-30:
+
+| Band in the plan | Hours used |
+|---|---|
+| No departures | The line does not run in it |
+| Departures, and June also had hours in it | The minutes from June |
+| Departures, but June had no hours in it | The whole band |
+
+Gaps of up to 60 minutes are joined. This changed the hours of 161 of the 383 lines of the search that are in the plans by an hour or more. For example, 302 now runs until 1:00 instead of 21:49, and 634 no longer runs overnight.
+
+- 60 lines of the search are never in these plans and keep the June hours: BRT, executive lines, 67 and 68.
+- 635, 663, SP485 and SP635 were in the plan of 2026-12-05 but not in this one, so they are out of the search. They all serve Fundão, so they may only be suspended for the university holidays. No source was found for this.
+- To use a newer plan, change `PLANS` in `src/rotario/lines.py` and rebuild the data. If the format of the plan changes, the rebuild stops with an error.
+
 Known limits:
 
 - "Same path" means the two sources agree, not that someone checked it on the street. The press reported changes to SN355 and 857 in July 2026 that do not appear in the current layer.
@@ -193,5 +212,4 @@ Known limits:
 - Some "new" lines may be old ones under another code, such as 498 and LECD152. Only matches found in SMTR's data or in a cited source are used.
 - Stops created after June are not in the search. This includes the ones on the new parts of the 24 changed lines: 807 and 809 now go farther than their last June stop, 809 by about 4 km. Three stops missing from the current layer were kept because the bus still passes by them (`in_current_layer` is `False`).
 - Distances in `line_stops.csv` (`meters`) are counted from the first stop. They are the planned ones from June or, for the 24 changed lines, measured on the current path. In 208 stop lists of unchanged lines, this measure was typically 37 m off the planned distance, and at most 572 m. Line 809 passes the stop Aterrado do Leme twice, 2.6 km apart, and only the second time counts.
-- The June hours are out of date for some lines. Of the 269 lines with the same path that [SMTR's operating plan of 2026-12-12](https://transportes.prefeitura.rio/linhas-de-onibus/) also covers, 38 now have departures at times when the search says they do not run. Others lost hours: 634 no longer runs overnight, but the search still shows it.
-- Service hours are from June, for weekdays, and show when buses leave the first stop. Some lines serve fewer stops at certain times, such as BRT lines overnight: `pattern` links each window to its list of stops. They tell whether a line is running at a given time, not how long the wait is: 45 lines have planned intervals of over an hour at some point.
+- Service hours are for weekdays and show when buses leave the first stop. Some lines serve fewer stops at certain times, such as BRT lines overnight: `pattern` links each window to its list of stops. Where June had no hours, they can be up to 1 hour off, or up to 3 hours between 6:00 and 21:00. They are the planned hours, not proof that the buses ran. They tell whether a line is running at a given time, not how long the wait is: 45 lines have planned intervals of over an hour at some point.

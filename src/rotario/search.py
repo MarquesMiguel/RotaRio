@@ -9,7 +9,7 @@ import pandas as pd
 from pyproj import Transformer
 from shapely import Point
 
-from rotario.lines import DAY_MIN, MAX_GAP_MIN
+from rotario.lines import DAY_MIN, MAX_GAP_MIN, join, length
 from rotario.published import METRIC_CRS
 
 SHORT_WALK_M = 400
@@ -140,32 +140,6 @@ def calls_at(stops, stop_ids):
     """Tell whether a list has both stops, in this order."""
     board, alight = (np.flatnonzero(stops.ids == stop) for stop in stop_ids)
     return len(board) > 0 and len(alight) > 0 and board[0] < alight[-1]
-
-
-def length(window):
-    start, end = window
-    return DAY_MIN if window == (0, DAY_MIN) else (end - start) % DAY_MIN
-
-
-def join(windows):
-    """Join windows up to an hour apart, also across midnight."""
-    joined = []
-    for window in sorted(windows):
-        start, end = window[0], window[0] + length(window)
-        if joined and start - joined[-1][1] <= MAX_GAP_MIN:
-            joined[-1][1] = max(joined[-1][1], end)
-        else:
-            joined.append([start, end])
-
-    def reaches_the_next_day():
-        return joined[0][0] + DAY_MIN - joined[-1][1] <= MAX_GAP_MIN
-
-    while len(joined) > 1 and reaches_the_next_day():
-        _, end = joined.pop(0)
-        joined[-1][1] = max(joined[-1][1], end + DAY_MIN)
-    if reaches_the_next_day():
-        return [(0, DAY_MIN)]
-    return [(start, end % DAY_MIN) for start, end in joined]
 
 
 def is_running(window, now):

@@ -17,6 +17,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
+from pypdf import PdfReader
 
 from rotario.published import METRIC_CRS, PUBLISHED, RAW, save_sources, source
 
@@ -24,6 +25,13 @@ GTFS = "https://dados.mobilidade.rio/gtfs/schedule"
 HOSTED = "https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Hosted"
 PATHS = f"{HOSTED}/Rede_%C3%94nibus_SPPO_visualiza%C3%A7%C3%A3o/FeatureServer/1"
 STOPS = f"{HOSTED}/Rede_%C3%94nibus_SPPO_2_visualiza%C3%A7%C3%A3o/FeatureServer/0"
+# SMTR's operating plans in force, by start date. The page below lists new ones.
+PLANS_PAGE = "https://transportes.prefeitura.rio/linhas-de-onibus/"
+UPLOADS = "https://transportes.prefeitura.rio/wp-content/uploads/sites/31/2026"
+PLANS = {
+    "2026-12-18": f"{UPLOADS}/12/SPPO-Plano-Operacional-Dezembro-a-partir-do_261218_185317.pdf",
+    "2026-08-30": f"{UPLOADS}/10/SISTEMA-RIO-Lote-A2-GTU-Lote-B2-TUSE-A-partir-do-dia-30-de-Agosto-de-2026-Retificado.pdf",
+}
 PAGE = 1000  # most features the server returns at once
 CREDIT = (
     "Secretaria Municipal de Transportes (SMTR), Prefeitura da Cidade do Rio de Janeiro"
@@ -35,6 +43,8 @@ TOLERANCE_M = 5
 STEP_M = 10
 DAY_MIN = 24 * 60
 MAX_GAP_MIN = 60
+# Hours of the time bands in the operating plans.
+PLAN_BANDS = [0, 1, 2, 3, 4, 5, 6, 9, 12, 15, 18, 21, 22, 23, 24]
 
 # Resolução SMTR 3529/2022 defines SN, SV, SP and SR; 3756/2024 defines LECD.
 # No official meaning was found for ESP: its only line, ESP01, is a direct BRT service.
@@ -111,6 +121,45 @@ def download_gtfs():
         path = RAW / f"gtfs-{edited}.zip"
         path.write_bytes(response.read())
     return path, edited
+
+
+def download_plans():
+    """Return the weekday departures of every line in the operating plans."""
+    departures = {}
+    for start, url in PLANS.items():
+        path = RAW / f"plan-{start}.pdf"
+        with urlopen(url, timeout=120) as response:
+            path.write_bytes(response.read())
+        pages = PdfReader(path).pages
+        departures |= read_plan("\n".join(page.extract_text() for page in pages))
+    return departures
+
+
+def read_plan(text):
+    """Return the departures in each time band, by line and direction, on weekdays."""
+
+    def number(value):
+        return float(value.replace(".", "").replace(",", "."))
+
+    departures = {}
+    row = r"(\S+) .+? (Ida|Volta|Circular) ([\d.]+) (\d.*)"
+    for line in text.splitlines():
+        found = re.fullmatch(row, " ".join(line.split()))
+        if not found:
+            continue
+        code, way, meters, values = found.groups()
+        counts, distances = values.split()[::2], values.split()[1::2]
+        trips = [int(count) for count in counts]
+        kilometers = [count * number(meters) / 1000 for count in trips]
+        if len(trips) != len(PLAN_BANDS) - 1 or not np.allclose(
+            kilometers, [number(value) for value in distances], rtol=0, atol=0.1
+        ):
+            raise ValueError(f"Unexpected numbers in the plan: {line}")
+        # The same line appears again for Saturdays, Sundays and holidays.
+        departures.setdefault((code, "1" if way == "Volta" else "0"), trips)
+    if not departures:
+        raise ValueError("No line was found in the plan")
+    return departures
 
 
 def read_gtfs(path):
@@ -351,8 +400,60 @@ def departure_windows(departures):
     return found
 
 
-def line_hours(patterns, trips, frequencies):
-    """List when each stop pattern leaves its first stop on weekdays."""
+def length(window):
+    start, end = window
+    return DAY_MIN if window == (0, DAY_MIN) else (end - start) % DAY_MIN
+
+
+def join(windows):
+    """Join windows up to an hour apart, also across midnight."""
+    joined = []
+    for window in sorted(windows):
+        start, end = window[0], window[0] + length(window)
+        if joined and start - joined[-1][1] <= MAX_GAP_MIN:
+            joined[-1][1] = max(joined[-1][1], end)
+        else:
+            joined.append([start, end])
+
+    def reaches_the_next_day():
+        return joined[0][0] + DAY_MIN - joined[-1][1] <= MAX_GAP_MIN
+
+    while len(joined) > 1 and reaches_the_next_day():
+        _, end = joined.pop(0)
+        joined[-1][1] = max(joined[-1][1], end + DAY_MIN)
+    if reaches_the_next_day():
+        return [(0, DAY_MIN)]
+    return [(start, end % DAY_MIN) for start, end in joined]
+
+
+def update_hours(june, departures):
+    """Correct the June windows with the departures of each time band in the plan."""
+    split = []
+    for start, end in june:
+        if start <= end:
+            split.append((start, end))
+        else:  # crosses midnight, or ends exactly then
+            split += [(start, DAY_MIN)] + ([(0, end)] if end else [])
+    found = []
+    for start, end, count in zip(PLAN_BANDS, PLAN_BANDS[1:], departures):
+        if not count:
+            continue
+        start, end = start * 60, end * 60
+        kept = [
+            (max(start, first), min(end, last))
+            for first, last in split
+            if max(start, first) < min(end, last) or start <= first == last < end
+        ]
+        found += kept or [(start, end)]
+    return join(found) if found else []
+
+
+def line_hours(patterns, trips, frequencies, departures, june_only):
+    """List when each stop pattern leaves its first stop on weekdays.
+
+    The June hours are corrected with the operating plans, except for the lines that the
+    plans never cover (`june_only`). Other lines missing from the plans are left out.
+    """
     rows = []
     spans = frequencies.groupby("trip_id")[["start", "end"]].agg(list)
     trips = trips.join(spans).groupby(["code", "direction_id", "stops"])
@@ -365,6 +466,8 @@ def line_hours(patterns, trips, frequencies):
             raise ValueError(f"{key[:2]} mixes frequencies and fixed times")
         else:
             found = windows(zip(timed["start"].explode(), timed["end"].explode()))
+        if key[0] not in june_only:
+            found = update_hours(found, departures.get(key[:2], []))
         for start, end in found:
             clock = [f"{time // 60:02}:{time % 60:02}" for time in (start, end)]
             rows.append((*key[:2], pattern, *clock))
@@ -379,6 +482,7 @@ def main():
     paths, paths_date = download_layer(PATHS, "bus_paths.geojson")
     current_stops, stops_date = download_layer(STOPS, "bus_stops.geojson")
     june_lines, trips, frequencies, stops = read_gtfs(gtfs)
+    departures = download_plans()
 
     paths["descricao"] = paths["descricao"].fillna("").str.strip()
     current_stops = current_stops.set_index("stop_id")
@@ -420,9 +524,13 @@ def main():
     # From here on, June lines carry their current codes.
     trips["code"] = trips["code"].map(pairs)
     patterns = number_patterns(trips)
-    line_hours(patterns, trips, frequencies).to_csv(
-        PUBLISHED / "line_hours.csv", index=False
-    )
+    not_in_plans = (paths["type"] != "regular") | (paths["operator"] == "MOBI-Rio")
+    june_only = set(paths.loc[not_in_plans, "code"])
+    hours = line_hours(patterns, trips, frequencies, departures, june_only)
+    hours.to_csv(PUBLISHED / "line_hours.csv", index=False)
+    running = set(hours["code"])
+    stopped = sorted({code for code, _, _ in patterns} - running)
+    print("Out of the operating plans:", ", ".join(stopped))
 
     status = by_current["status"]
     changed = [key for key in patterns if status.get(key[0]) == "path_changed"]
@@ -434,7 +542,7 @@ def main():
     in_search = {
         key: number
         for key, number in patterns.items()
-        if status.get(key[0]) == "same" or key in measured
+        if key[0] in running and (status.get(key[0]) == "same" or key in measured)
     }
     sequences = stop_sequences(
         in_search, meters | measured, stops, current_stops, current_paths
@@ -479,7 +587,22 @@ def main():
                 "Só dias úteis e linhas que mantêm as paradas de junho; distâncias das "
                 "linhas com caminho alterado medidas em lines.geojson"
             ),
-            "line_hours.csv": gtfs_source("Só dias úteis; faixas de partida reunidas"),
+            "line_hours.csv": gtfs_source(
+                "Só dias úteis; faixas de partida reunidas e corrigidas com as partidas "
+                "por faixa de horário dos planos operacionais"
+            )
+            | {
+                "plans": [
+                    {
+                        "name": "Plano Operacional",
+                        "url": url,
+                        "page": PLANS_PAGE,
+                        "credit": CREDIT,
+                        "data_date": start,
+                    }
+                    for start, url in PLANS.items()
+                ]
+            },
             "divergence.csv": gtfs_source("Comparação com lines.geojson"),
         }
     )
