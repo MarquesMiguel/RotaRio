@@ -46,6 +46,7 @@ class Service(NamedTuple):
 class Network(NamedTuple):
     services: list
     unchecked: list  # (name, path) of the lines left out of the search
+    places: dict  # stop id: {"lat", "lon"}
 
 
 class Trip(NamedTuple):
@@ -73,9 +74,9 @@ def load_network(folder):
         return pd.read_csv(folder / name, dtype=str, keep_default_na=False)
 
     stops = read("stops.csv")
-    stops["x"], stops["y"] = to_meters(
-        stops["lon"].astype(float), stops["lat"].astype(float)
-    )
+    stops = stops.astype({"lat": float, "lon": float})
+    stops["x"], stops["y"] = to_meters(stops["lon"], stops["lat"])
+    places = stops.set_index("stop_id")[["lat", "lon"]].to_dict("index")
     line_stops = read("line_stops.csv").astype({"sequence": int, "meters": int})
     line_stops = line_stops.merge(stops, on="stop_id", validate="many_to_one")
     line_stops = line_stops.sort_values("sequence")
@@ -108,7 +109,7 @@ def load_network(folder):
             StopList(path.destination, *columns, windows[*key, pattern])
         )
     services = [Service(names[key], found) for key, found in stop_lists.items()]
-    return Network(services, unchecked)
+    return Network(services, unchecked, places)
 
 
 def best_trip(stops, origin, destination, limit, walk_weight):
@@ -223,6 +224,8 @@ def search(network, origin, destination, time):
                 "long_walk": bool(max(trip.walk_from_m, trip.walk_to_m) > SHORT_WALK_M),
                 "board": {"stop": trip.board, "walk_m": round(trip.walk_from_m)},
                 "alight": {"stop": trip.alight, "walk_m": round(trip.walk_to_m)},
+                "board_at": network.places[trip.stop_ids[0]],
+                "alight_at": network.places[trip.stop_ids[1]],
                 "bus_m": int(trip.bus_m),
             }
             for trip, name, destination, window in found

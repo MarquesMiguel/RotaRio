@@ -1,4 +1,4 @@
-"""Web API for the direct line search.
+"""Web API for the direct line search. It also serves the page that uses it.
 
 Run with: uv run uvicorn rotario.api:app
 """
@@ -10,6 +10,7 @@ import shapely
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from rotario.published import PUBLISHED
@@ -47,3 +48,6 @@ def search_lines(query: Query):
             raise HTTPException(422, message)
     origin, destination = ((place.lat, place.lon) for place in places.values())
     return search(network, origin, destination, query.time)
+
+
+app.mount("/", StaticFiles(directory=PUBLISHED, html=True))

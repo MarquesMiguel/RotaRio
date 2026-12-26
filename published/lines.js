@@ -25,3 +25,11 @@ export function findLines(lines, text) {
       number.startsWith(start) || number.replace(/^0+/, "").startsWith(start),
   );
 }
+
+/** Return the paths of a line in the direction of a trip, given by its headsign. */
+export function tripPaths(line, destination) {
+  // Four names, such as "483 · Parcial", join two codes with the same headsign: both show.
+  return line.paths.filter(
+    ({ properties }) => properties.day === "U" && properties.destination === destination,
+  );
+}

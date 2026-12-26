@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>RotaRio · Linhas de ônibus do Rio</title>
-<meta name="description" content="Mapa das linhas de ônibus da cidade do Rio de Janeiro: regulares, BRT e executivos.">
+<meta name="description" content="Linhas de ônibus diretas entre dois pontos da cidade do Rio de Janeiro e mapa das linhas regulares, BRT e executivas.">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
   integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <style>
@@ -20,6 +20,21 @@
   label { display: flex; align-items: center; gap: 8px; }
   input { flex: 1; min-width: 0; padding: 9px; font: inherit; border: 1px solid #6b7785; border-radius: 6px; }
   p { margin: 0; font-size: .9rem; }
+  /* The form is taller than the panel on a phone, so the whole panel scrolls. */
+  #panel.trip { height: 50%; overflow-y: auto; }
+  #panel.trip ul { flex: none; overflow: visible; }
+  #tabs, form { display: flex; gap: 8px; }
+  #tabs button { flex: 1; min-height: 44px; border: 1px solid #6b7785; border-radius: 6px; }
+  #tabs button[aria-pressed=true] { color: #fff; background: #12305c; border-color: #12305c; }
+  form { flex-direction: column; }
+  form label span { width: 4rem; }
+  #send { display: flex; flex-wrap: wrap; gap: 8px; }
+  #time { flex: none; }
+  #go { flex: 1; min-height: 44px; color: #fff; background: #12305c; border-radius: 6px; }
+  #go:disabled { opacity: .5; }
+  .note, #credits { font-size: .8rem; color: #4a5663; }
+  #credits { padding-bottom: 12px; }
+  .badge { display: inline-block; margin-left: 8px; padding: 2px 8px; font-size: .8rem; background: #fbe3a6; border-radius: 6px; }
   #legend { display: flex; flex-wrap: wrap; gap: 2px 16px; }
   #legend span { display: flex; align-items: center; gap: 6px; }
   #legend i { width: 22px; }
@@ -29,24 +44,48 @@
   li button:hover { background: #f2f5f8; }
   li button[aria-pressed=true] { background: #e2ecf7; }
   li small { display: block; color: #4a5663; }
-  #all { align-self: flex-start; min-height: 44px; padding: 0 14px; border: 1px solid #6b7785; border-radius: 6px; }
+  li small.warning { color: #8a3b00; }
+  .leaflet-popup-content { display: flex; gap: 8px; }
+  .leaflet-popup-content button { min-height: 44px; padding: 0 12px; border: 1px solid #6b7785; border-radius: 6px; }
+  #all, #locate { align-self: flex-start; min-height: 44px; padding: 0 14px; border: 1px solid #6b7785; border-radius: 6px; }
   [hidden] { display: none !important; }
   @media (min-width: 768px), (orientation: landscape) {
     body { flex-direction: row; }
-    #panel { width: min(340px, 50%); height: auto; border: 0; border-right: 1px solid #c9d1d9; }
+    #panel, #panel.trip { width: min(340px, 50%); height: auto; border: 0; border-right: 1px solid #c9d1d9; }
   }
 </style>
 </head>
 <body>
-<main id="panel">
+<main id="panel" class="trip">
   <h1>RotaRio · Linhas de ônibus do Rio</h1>
-  <label>Número da linha
+  <div id="tabs" role="group" aria-label="Tipo de busca">
+    <button id="show-trip" type="button" aria-pressed="true">Trajeto</button>
+    <button id="show-lines" type="button" aria-pressed="false">Linhas</button>
+  </div>
+  <form id="trip">
+    <label><span>Origem</span>
+      <input id="origin" autocomplete="off" placeholder="Ex.: Rua Conde de Bonfim, 100">
+    </label>
+    <button id="locate" type="button">Usar minha localização</button>
+    <label><span>Destino</span>
+      <input id="destination" autocomplete="off" placeholder="Ex.: Avenida Rio Branco, 156">
+    </label>
+    <p class="note">O endereço digitado é enviado ao buscador da prefeitura. O RotaRio não guarda sua localização.</p>
+    <div id="send">
+      <label><span>Horário</span> <input id="time" type="time"></label>
+      <button id="go" disabled>Buscar linhas</button>
+    </div>
+    <p id="day" class="note"></p>
+  </form>
+  <label id="by-number" hidden>Número da linha
     <input id="number" type="search" inputmode="numeric" autocomplete="off" placeholder="Ex.: 355" disabled>
   </label>
   <p id="status" role="status">Carregando as linhas…</p>
   <p id="legend"></p>
   <button id="all" type="button" hidden>Ver todas as linhas</button>
   <ul id="list"></ul>
+  <p id="extra"></p>
+  <p id="credits"></p>
 </main>
 <div id="map" role="region" aria-label="Mapa das linhas de ônibus"></div>
 
@@ -63,7 +102,16 @@ const DIRECTION_STYLES = [
   { color: "#f2a900", weight: 8 },
   { color: "#12305c", weight: 3 },
 ];
+const TRIP_STYLE = { stroke: true, color: "#12305c", weight: 5, opacity: 0.9 };
+const BACKGROUND_STYLE = { stroke: true, color: "#6b7785", weight: 1, opacity: 0.4 };
 const TAP_PX = 15;
+const ROUGH_LOCATION_M = 400; // same as the limit for a short walk in the search
+const SEARCH_TIMEOUT_MS = 90_000;
+const HINT = "Digite um endereço ou toque no mapa.";
+const SIDES = {
+  origin: { label: "Origem", name: "a origem", pick: "Sair daqui" },
+  destination: { label: "Destino", name: "o destino", pick: "Chegar aqui" },
+};
 
 const $ = (id) => document.getElementById(id);
 
@@ -77,9 +125,10 @@ async function load(file) {
   return response.json();
 }
 
-function credit(source) {
-  const day = (iso) => iso.split("-").reverse().join("/");
-  const text = element("span", "Linhas: ");
+const day = (iso) => iso.split("-").reverse().join("/");
+
+function credit(label, source) {
+  const text = element("span", `${label}: `);
   text.append(
     element("a", source.credit, { href: source.url }),
     ", ",
@@ -87,6 +136,50 @@ function credit(source) {
     `. Dados de ${day(source.data_date)}, baixados em ${day(source.retrieved)}. ${source.changes}.`,
   );
   return text.outerHTML;
+}
+
+function showCredits(sources) {
+  const plans = sources["line_hours.csv"].plans.map((plan) => day(plan.data_date)).join(" e ");
+  const city = "https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Geocode/Geocode_composto_SIURB/GeocodeServer";
+  $("credits").innerHTML = [
+    credit("Paradas", sources["stops.csv"]),
+    credit("Ordem das paradas", sources["line_stops.csv"]),
+    credit("Horários", sources["line_hours.csv"]),
+    `Planos operacionais de ${plans}.`,
+    `Endereços: <a href="${city}">Instituto Pereira Passos, Prefeitura da Cidade do Rio de Janeiro</a>,
+      <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>, consultados na hora.
+      Se você pedir, também <a href="https://photon.komoot.io/">Photon</a>, com dados do
+      <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.`,
+  ].join(" ");
+}
+
+function distance(meters) {
+  if (meters < 1000) return `${meters} m`;
+  return `${(meters / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`;
+}
+
+/** Describe a line of the search as an item of the list. */
+function describe(line, isShortest) {
+  const stop = ({ stop, walk_m }) =>
+    `${stop.replaceAll(" :: ", " · ")}, ${distance(walk_m)} a pé em linha reta`;
+  const { start, end } = line.departures;
+  let hours = `Saídas do ponto inicial: ${start} às ${end}.`;
+  if (start === end) hours = `Saída única do ponto inicial: ${start}.`;
+  if (start === "00:00" && end === "24:00") hours = "Saídas do ponto inicial: o dia todo.";
+  return {
+    title: `${line.name} → ${line.destination}`,
+    badge: isShortest ? "Menor percurso" : "",
+    details: [
+      `Embarque: ${stop(line.board)}`,
+      `Desembarque: ${stop(line.alight)}`,
+      `${distance(line.bus_m)} de ônibus. ${hours}`,
+    ],
+    warnings: [
+      line.long_walk && "Caminhada de mais de 400 m.",
+      line.near_start && "Primeira hora: o ônibus pode ainda não ter chegado à parada.",
+      line.near_end && "Última hora: confira se o ônibus ainda vai passar.",
+    ].filter(Boolean),
+  };
 }
 
 function destinations(paths) {
@@ -110,7 +203,8 @@ function showLegend(items) {
 
 async function start() {
   // Imported here so that a failed download also shows the error message.
-  const { findLines, groupLines } = await import("./lines.js");
+  const [{ findLines, groupLines, tripPaths }, { askCity, askPhoton, rioNow }] =
+    await Promise.all([import("./lines.js"), import("./places.js")]);
   const map = L.map("map", { preferCanvas: true, zoomControl: false });
   L.control.zoom({ zoomInTitle: "Aproximar", zoomOutTitle: "Afastar" }).addTo(map);
   const [data, sources] = await Promise.all([load("lines.geojson"), load("sources.json")]);
@@ -118,7 +212,7 @@ async function start() {
   const layers = new Map();
   const network = L.geoJSON(data, {
     interactive: false, // taps are handled by the map, to list every line on the street
-    attribution: credit(sources["lines.geojson"]),
+    attribution: credit("Linhas", sources["lines.geojson"]),
     onEachFeature: (path, layer) => layers.set(path, layer),
   });
   map.fitBounds(network.getBounds());
@@ -129,13 +223,18 @@ async function start() {
   }).addTo(map);
   network.addTo(map);
 
-  const lines = groupLines(data.features);
+  showCredits(sources);
 
-  function fit(paths) {
+  const lines = groupLines(data.features);
+  const isTrip = () => $("panel").classList.contains("trip");
+  const boundsOf = (paths) => L.featureGroup(paths.map((path) => layers.get(path))).getBounds();
+
+  function fit(bounds, margin = 10) {
     const creditHeight = map.attributionControl.getContainer().offsetHeight;
-    map.fitBounds(L.featureGroup(paths.map((path) => layers.get(path))).getBounds(), {
-      paddingTopLeft: [10, 10],
-      paddingBottomRight: [10, creditHeight + 10],
+    map.fitBounds(bounds, {
+      paddingTopLeft: [margin, margin],
+      paddingBottomRight: [margin, creditHeight + margin],
+      maxZoom: 16,
       animate: false, // Leaflet ignores a new view while it is still zooming
     });
   }
@@ -147,7 +246,13 @@ async function start() {
     }
     showLegend(Object.values(TYPE_STYLES));
     $("all").hidden = true;
+    press(null);
+  }
+
+  /** Mark one button of the list as chosen, or none. */
+  function press(button) {
     $("list").querySelector("[aria-pressed=true]")?.setAttribute("aria-pressed", false);
+    button?.setAttribute("aria-pressed", true);
   }
 
   function select(line, button) {
@@ -164,24 +269,40 @@ async function start() {
     }
     showLegend(legend);
     $("all").hidden = false;
-    button.setAttribute("aria-pressed", true);
-    fit(line.paths);
+    press(button);
+    fit(boundsOf(line.paths));
   }
 
-  function showList(found, status) {
+  /** Show a message and a list of buttons: {title, badge, details, warnings, choose}. */
+  function showItems(items, status, extra = "") {
     $("status").textContent = status;
+    $("extra").textContent = extra;
     $("list").replaceChildren(
-      ...found.map((line) => {
+      ...items.map(({ title, badge, details = [], warnings = [], choose }) => {
         const button = element("button", "", { type: "button" });
         button.setAttribute("aria-pressed", false);
-        button.append(element("strong", line.name), element("small", destinations(line.paths)));
-        button.addEventListener("click", () => select(line, button));
+        button.append(element("strong", title));
+        if (badge) button.append(" ", element("span", badge, { className: "badge" }));
+        button.append(
+          ...details.map((text) => element("small", text)),
+          ...warnings.map((text) => element("small", text, { className: "warning" })),
+        );
+        button.addEventListener("click", () => choose(button));
         const item = element("li");
         item.append(button);
         return item;
       }),
     );
     $("list").scrollTop = 0;
+  }
+
+  function showList(found, status) {
+    const items = found.map((line) => ({
+      title: line.name,
+      details: [destinations(line.paths)],
+      choose: (button) => select(line, button),
+    }));
+    showItems(items, status);
   }
 
   const count = (found) => (found.length === 1 ? "1 linha" : `${found.length} linhas`);
@@ -204,21 +325,306 @@ async function start() {
     $("number").value = "";
     showAll();
     search();
-    fit(data.features);
+    fit(boundsOf(data.features));
     $("number").focus();
   });
-  map.on("click", ({ layerPoint }) => {
+
+  function listNear(layerPoint) {
     const isNear = (path) => layers.get(path).closestLayerPoint(layerPoint)?.distance <= TAP_PX;
     const found = lines.filter((line) => line.paths.some(isNear));
     if (!found.length) return;
     $("number").value = "";
     showAll();
     showList(found, `${count(found)} perto do toque. Escolha uma ou aproxime o mapa.`);
+  }
+
+  // Trip between two places
+
+  const tripLayer = L.layerGroup().addTo(map);
+  const places = { origin: null, destination: null };
+  // Each change gets a new number, so that a late answer to an older one is ignored.
+  const version = { origin: 0, destination: 0, search: 0 };
+  let message = [[], HINT]; // what showItems shows in this tab
+  let answer = null;
+  let chosen = null;
+  let timeChanged = false;
+
+  function say(items, status, extra) {
+    message = [items, status, extra];
+    if (!isTrip()) return;
+    showItems(...message);
+    // On a phone the message is below the form. The hint shows while typing: no scrolling.
+    if (status !== HINT) $("status").scrollIntoView({ block: items.length ? "start" : "nearest" });
+  }
+
+  function mark({ lat, lon }, text, direction, color) {
+    L.circleMarker([lat, lon], { radius: 7, color: "#fff", weight: 2, fillColor: color,
+      fillOpacity: 1, interactive: false })
+      .bindTooltip(text, { permanent: true, direction })
+      .addTo(tripLayer);
+  }
+
+  function drawTrip() {
+    if (!isTrip()) return;
+    network.setStyle(answer ? { stroke: false } : BACKGROUND_STYLE);
+    showLegend([]);
+    tripLayer.clearLayers();
+    if (chosen) {
+      const line = lines.find(({ name }) => name === chosen.name);
+      for (const path of tripPaths(line, chosen.destination)) {
+        layers.get(path).setStyle(TRIP_STYLE).bringToFront();
+      }
+      mark(chosen.board_at, "Embarque", "bottom", "#12305c");
+      mark(chosen.alight_at, "Desembarque", "bottom", "#12305c");
+    }
+    for (const [side, place] of Object.entries(places)) {
+      if (place) mark(place, SIDES[side].label, "top", "#b3261e");
+    }
+  }
+
+  function fitTrip() {
+    const points = [places.origin, places.destination, chosen?.board_at, chosen?.alight_at];
+    const bounds = L.latLngBounds(points.filter(Boolean));
+    if (isTrip() && bounds.isValid()) fit(bounds, 40);
+  }
+
+  function dropAnswer(status = HINT) {
+    version.search++;
+    answer = chosen = null;
+    say([], status);
+  }
+
+  function setPlace(side, place) {
+    version[side]++;
+    places[side] = place;
+    $(side).value = [place.name, place.area].filter(Boolean).join(", ");
+    drawTrip();
+  }
+
+  function refreshTime() {
+    const { time, weekend } = rioNow();
+    if (!timeChanged || !$("time").value) $("time").value = time;
+    $("day").textContent = weekend
+      ? `Horários de dias úteis. Hoje é ${weekend}: a linha pode não circular ou ter outro horário.`
+      : "Horários de dias úteis. Em fins de semana e feriados, a linha pode não circular ou ter outro horário.";
+  }
+
+  function offerPlaces(side, found, status) {
+    const items = found.map((place) => ({
+      title: place.name,
+      details: [place.area].filter(Boolean),
+      warnings: [place.note].filter(Boolean),
+      choose: () => {
+        setPlace(side, place);
+        $("go").focus(); // the button just pressed leaves the page
+        searchTrip();
+      },
+    }));
+    say(items, status);
+  }
+
+  /** Find the point of a typed address. Return false if the person has to do something. */
+  async function locateText(side, text, ask, isCurrent) {
+    const { name } = SIDES[side];
+    say([], `Procurando ${name}…`);
+    let found;
+    try {
+      found = await ask(text);
+    } catch (error) {
+      console.error(error);
+      if (isCurrent()) {
+        say([], "A busca de endereços não respondeu. Tente de novo ou toque no mapa.");
+      }
+      return false;
+    }
+    if (!isCurrent()) return false;
+    if (found.length === 1 && !found[0].note && ask === askCity) {
+      setPlace(side, found[0]);
+      return true;
+    }
+    if (found.length) {
+      offerPlaces(side, found, `Confirme ${name}: escolha um lugar ou escreva também o bairro.`);
+    } else if (ask === askCity) {
+      const photon = {
+        title: "Procurar no Photon",
+        details: ["O texto digitado será enviado a esse serviço externo, que usa dados do OpenStreetMap."],
+        choose: () => {
+          const current = ++version.search;
+          $("go").focus();
+          locateText(side, text, askPhoton, () => current === version.search);
+        },
+      };
+      say([photon], `O buscador da prefeitura não achou ${name}. Escreva sem abreviações, com “Rua” ou “Avenida”, toque no mapa ou procure em outro serviço.`);
+    } else {
+      say([], `O Photon também não achou ${name} na cidade. Confira o texto ou toque no mapa.`);
+    }
+    return false;
+  }
+
+  function showAnswer() {
+    const { lines: found, walk_limit_m: limit, unchecked_lines: unchecked } = answer;
+    const items = found.map((line, index) => ({
+      ...describe(line, Boolean(limit) && index === 0),
+      choose: (button) => {
+        chosen = line;
+        press(button);
+        drawTrip();
+        fitTrip();
+      },
+    }));
+    let status = "Não encontramos linha direta entre esses pontos nesse horário.";
+    if (found.length && limit) {
+      status = `${found.length === 1 ? "1 linha direta" : `${found.length} linhas diretas`}. A ordem considera a caminhada e o trecho de ônibus, não os tiroteios registrados.`;
+    } else if (found.length) {
+      const walk = Math.max(found[0].board.walk_m, found[0].alight.walk_m);
+      status = `Nenhuma linha a até 1 km. A de menor caminhada exige ${distance(walk)} a pé em uma das pontas.`;
+    }
+    const passes = unchecked.length === 1 ? "Também passa" : "Também passam";
+    const extra = unchecked.length
+      ? `${passes} perto dos dois pontos, mas não conferimos paradas, sentido nem horário: ${unchecked.join(", ")}.`
+      : "";
+    say(items, status, extra);
+  }
+
+  async function searchTrip() {
+    dropAnswer();
+    drawTrip();
+    refreshTime();
+    if (places.origin) version.origin++; // a location still on its way would erase the results
+    const current = version.search;
+    const isCurrent = () => current === version.search;
+    for (const [side, { name }] of Object.entries(SIDES)) {
+      if (places[side]) continue;
+      const text = $(side).value.trim();
+      if (!text) {
+        say([], `Falta ${name}. ${HINT}`);
+        $(side).focus({ preventScroll: true });
+        return;
+      }
+      if (!(await locateText(side, text, askCity, isCurrent))) return;
+    }
+
+    say([], "Buscando linhas…");
+    const point = ({ lat, lon }) => ({ lat, lon });
+    let result;
+    try {
+      const response = await fetch("search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          origin: point(places.origin),
+          destination: point(places.destination),
+          time: $("time").value,
+        }),
+        signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+      });
+      // 422 brings a message for the person, such as a place outside the city.
+      if (!response.ok && response.status !== 422) throw new Error(`search: ${response.status}`);
+      result = await response.json();
+    } catch (error) {
+      console.error(error);
+      if (isCurrent()) {
+        say([], "A busca de linhas não respondeu. Tente de novo. O mapa das linhas continua funcionando.");
+      }
+      return;
+    }
+    if (!isCurrent()) return;
+    if (result.detail) return say([], result.detail);
+    answer = result;
+    showAnswer();
+    drawTrip();
+    fitTrip();
+  }
+
+  function useLocation() {
+    const failed = "Não foi possível usar sua localização. Digite um endereço ou toque no mapa.";
+    dropAnswer("Buscando sua localização…");
+    drawTrip();
+    const current = ++version.origin;
+    const isCurrent = () => current === version.origin;
+    navigator.geolocation.getCurrentPosition(
+      ({ coords: { latitude: lat, longitude: lon, accuracy } }) => {
+        if (!isCurrent()) return;
+        dropAnswer(
+          accuracy > ROUGH_LOCATION_M
+            ? `Localização aproximada: pode errar em até ${distance(Math.round(accuracy))}.`
+            : "Localização encontrada.",
+        );
+        setPlace("origin", { lat, lon, name: "Minha localização" });
+        fitTrip();
+      },
+      () => {
+        if (isCurrent()) dropAnswer(failed);
+      },
+      { enableHighAccuracy: true, timeout: 15_000, maximumAge: 60_000 },
+    );
+  }
+
+  function offerPoint({ lat, lng: lon }) {
+    const buttons = Object.entries(SIDES).map(([side, { pick }]) => {
+      const button = element("button", pick, { type: "button" });
+      button.addEventListener("click", () => {
+        map.closePopup();
+        dropAnswer();
+        setPlace(side, { lat, lon, name: "Ponto no mapa" });
+      });
+      return button;
+    });
+    const box = element("div");
+    box.append(...buttons);
+    L.popup().setLatLng([lat, lon]).setContent(box).openOn(map);
+  }
+
+  function showTab(trip) {
+    $("panel").classList.toggle("trip", trip);
+    $("show-trip").setAttribute("aria-pressed", trip);
+    $("show-lines").setAttribute("aria-pressed", !trip);
+    for (const id of ["trip", "credits"]) $(id).hidden = !trip;
+    $("by-number").hidden = trip;
+    map.closePopup();
+    if (trip) {
+      $("all").hidden = true;
+      showItems(...message);
+      if (chosen) press($("list").querySelectorAll("button")[answer.lines.indexOf(chosen)]);
+      drawTrip();
+      fitTrip();
+    } else {
+      tripLayer.clearLayers();
+      showAll();
+      search();
+    }
+  }
+
+  $("show-trip").addEventListener("click", () => showTab(true));
+  $("show-lines").addEventListener("click", () => showTab(false));
+  $("trip").addEventListener("submit", (event) => {
+    event.preventDefault();
+    searchTrip();
+  });
+  $("locate").addEventListener("click", useLocation);
+  for (const side of Object.keys(SIDES)) {
+    $(side).addEventListener("input", () => {
+      const wasDrawn = places[side] || answer;
+      version[side]++;
+      places[side] = null;
+      dropAnswer();
+      if (wasDrawn) drawTrip();
+    });
+  }
+  $("time").addEventListener("input", () => {
+    timeChanged = Boolean($("time").value);
+    dropAnswer();
+    drawTrip();
+  });
+  map.on("click", ({ latlng, layerPoint }) => {
+    if (isTrip()) offerPoint(latlng.wrap());
+    else listNear(layerPoint);
   });
 
-  showAll();
-  search();
+  refreshTime();
+  showTab(true);
   $("number").disabled = false;
+  $("go").disabled = false;
 }
 
 start().catch((error) => {

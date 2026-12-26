@@ -3,28 +3,45 @@ Rewrite of Rota Rio, originally a group project. Safer public transit routes in 
 
 ## Map
 
-`published/index.html` is a static page that shows the bus lines on a map: regular, BRT and executive. To open it:
+`published/index.html` is a page with two tabs. "Trajeto" lists the direct lines between two places, and "Linhas" shows the bus lines on a map: regular, BRT and executive. To open it, start the API, which also serves the page:
 
 ```bash
-uv run python -m http.server 8000 --bind 127.0.0.1 --directory published
+uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
 ```
 
-Then go to <http://127.0.0.1:8000>. Type a line number or tap a street to choose a line. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
+Then go to <http://127.0.0.1:8001>. In "Trajeto", the origin is an address, the current location (if the person allows it) or a point on the map; the destination is an address or a point on the map. In "Linhas", type a line number or tap a street. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
 
-The code that names and finds the lines is tested with Node (22.7 or later):
+The code that names and finds the lines, and reads the answers of the address services, is tested with Node (22.7 or later):
 
 ```bash
-node --test tests/lines.test.mjs
+node --test tests/*.test.mjs
 ```
+
+### Addresses
+
+| Step | Service | What is sent |
+|---|---|---|
+| 1 | [Address search of the city government](https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Geocode/Geocode_composto_SIURB/GeocodeServer) (Instituto Pereira Passos, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) | The typed address, in the body of the request |
+| 2, only if the first finds nothing and the person presses a button | [Photon](https://photon.komoot.io/), with [OpenStreetMap](https://www.openstreetmap.org/copyright) data | The typed text, **in the URL**, because it takes no other form. The button says that the text goes to another service |
+
+The browser calls both directly, so a typed address never reaches this project's API; only the coordinates do, in the body of the request. Nothing is stored.
+
+The page uses the answer by itself only when there is one match with nothing to confirm. It asks the person to choose when there are several, when the street exists but the number was not found (the point is then the middle of the street), and when the position is only estimated from the numbering of the street.
 
 Known limits:
 
 - `lines.geojson` has 3.9 MB, or about 0.6 MB compressed. Without compression it would take about 19 seconds on a 1.6 Mbps connection (calculated, not tested). It has not been tested on a real phone or a slow network.
+- The city's service finds streets and numbers, not places such as "Maracanã" or names with abbreviations. The page only writes the street type in full ("Av." becomes "Avenida"). No usage limits or availability guarantee were found for it.
+- A street typed without a number becomes a point near its middle, which can be more than 1 km from the place the person has in mind. The page shows the point on the map but does not warn about it.
+- Estimated positions can be far off: for Avenida Brasil, 4365, in Manguinhos, the service also gives a point in Realengo, about 20 km away.
+- Photon's public server is meant for [occasional use](https://github.com/komoot/photon), with no guarantee of availability.
+- On a phone, the browser only gives the location to a page served over HTTPS, so this was not tested on a real phone.
+- The page knows weekends, but not holidays.
 - Four pairs of codes have the same name in words, such as SPA483 and SPB483 ("483 · Parcial"). The map shows each pair as one line with all its paths, so 501 codes become 497 names.
 
 ## Direct line search
 
-An API (FastAPI) that takes two points and a time on a typical weekday and returns the bus lines that go directly from one to the other. To run it:
+An API (FastAPI), used by the "Trajeto" tab, that takes two points and a time on a typical weekday and returns the bus lines that go directly from one to the other. To run it:
 
 ```bash
 uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
@@ -46,6 +63,7 @@ How it chooses:
 | Time | The time must be within the hours when buses leave the first stop. The response has these hours, and says when the time is in their first or last hour. When a line serves fewer stops at certain times, the hours are those of the two stops chosen |
 | Isolated departures (899, 899 · Variante, 766 · Parcial) | Shown from one hour before |
 | Where to get on and off | The pair of stops with the smallest 4 × meters on foot + meters by bus. In the June data, buses average 20 km/h, about 4 times walking speed |
+| Stops | Each line has the name, walk and coordinates (`board_at`, `alight_at`) of the two stops |
 | Order | The same sum, smallest first. It says nothing about recorded shootings |
 | Lines outside the search | Listed in `unchecked_lines` when their current path passes up to 1 km from both points. Their stops, direction and hours were not checked |
 
