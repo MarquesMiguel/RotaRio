@@ -92,15 +92,15 @@ The location goes in the body of the request, not in the address, and is not sto
 Known limits:
 
 - A straight line ignores hills, highways, walls and lagoons, so the real walk is longer, and the stop may be out of reach. Only walks across the sea or a channel are noticed. The first list of lines within 1 km does not check them: only the other places to get on do. Going around a cove counts as crossing it.
-- In about 4 of 10 searches with no line within 1 km, the long walk is at the destination. The places to choose from are only the ones to get on.
-- With more than 5 places within 1 km, the farthest options are not shown. In about 4,400 random searches at 10:00, the 5 places had every line in 94% of those with two lines or more. The first list always has them all.
+- In 4 of 10 searches with no line within 1 km, the long walk is only at the destination, and in 2 of 10 it is at both ends (same notebook). The places to choose from are only the ones to get on.
+- With more than 5 places within 1 km, the farthest options are not shown. In 95% of 905 random searches with two lines or more, the 5 places had every line ([comparison check](notebooks/comparison_check.ipynb), section 7). The first list always has them all.
 - The hours are those of the first stop. Late in the day a line may be left out while its last bus is still on the way, and early in the day it may be shown before the first bus arrives. The end of the hours is not the last departure: line 229 has hours until 21:00, but its last bus leaves at 20:00.
 - Circular lines end at their last stop: a trip that continues into the next lap is not found.
 - Points outside the city are refused, even close to a stop in Rio. The official outline ends at the shore, so a pier such as Marina da Glória can count as outside.
 - With nothing within 2.5 km, the walk can be many kilometers: 10.5 km from Terminal Alvorada to Ilha do Governador.
 - It does not cover transfers or waiting time.
 - Detours for closed streets are not known. The December plan lists 25 lines of the search with a detour for leisure areas, and others for street markets and events such as New Year's Eve, without saying on which days. The page only warns about the leisure areas, on Sundays and holidays.
-- On a computer, the API uses about 190 MB of memory, or about 290 MB at most with 40 searches at the same time. One search takes under 0.2 seconds. When the same computer is limited to 10% of a processor, the share of the free server, 14 searches took 0.95 seconds (median), and the slowest took 3 seconds, with about 0.4 to 1.2 seconds for the recorded exposure in the two examples measured. On the server, one search took 0.8 seconds before the exposure was added. Its memory use was not recorded.
+- These numbers were measured by hand on 2026-12-26 and 27, and the code is not in this repository. On a computer, the API uses about 190 MB of memory, or about 290 MB at most with 40 searches at the same time. One search takes under 0.2 seconds. When the same computer is limited to 10% of a processor, the share of the free server, 14 searches took 0.95 seconds (median), and the slowest took 3 seconds, with about 0.4 to 1.2 seconds for the recorded exposure in the two examples measured. On the server, one search took 0.8 seconds before the exposure was added. Its memory use was not recorded.
 
 ## Publishing
 
@@ -244,19 +244,19 @@ The command reads the file of 2026-12-25. With a newer download, change `FILE` i
 
 **Rounding:** the values have one decimal place, and 0.1 is the lowest. The formula is public, so an exact value would give away the day of a record alone in its hexagon, as in 1,064 of them. With this rounding, the day worked out is typically 91 days off. Whether a hexagon has records can still be worked out.
 
-The cost was measured in 699 random searches with two lines or more, at 10:00:
+The cost was measured in 905 random searches with two lines or more, on a weekday at 10:00 ([comparison check](notebooks/comparison_check.ipynb), section 6):
 
 | Rounding | Searches with a line in another band | Another line marked as the lowest | Typical error in the day |
 |---|---|---|---|
-| Two significant digits | 1.9% | 0.6% | 20 days |
-| **One decimal place** | **3.4%** | **1.1%** | **91 days** |
-| One significant digit | 14.4% | 6.3% | 196 days |
+| Two significant digits | 1.3% | 0.6% | 20 days |
+| **One decimal place** | **2.8%** | **1.2%** | **91 days** |
+| One significant digit | 11.9% | 3.9% | 196 days |
 
 **Where the file is:** in this repository, so that anyone can run the project, but not on the site. With it, someone could list places by recorded exposure, which this project avoids, because more records can mean more reporting and such a list would stigmatize them. Keeping it off the site makes this less likely, not impossible: the file is still public here and in the history of the repository.
 
-**Check against the notebook:** without the 1 km around the city, the code uses the same records and gives the same results on 2026 as the table above. The two were also compared hexagon by hexagon, for each year from 2022 to 2026. The largest difference was 0.05%, because the notebook counts ages in whole days.
+**Check against the notebook:** without the 1 km around the city, the code uses the same records and gives the same results on 2026 as the table above.
 
-**The 1 km around the city** was not part of the test on 2026. A hexagon outside the city takes part only if it has records. It shares weight with its neighbors like any other and is then removed. The effect on the city's hexagons, with the data of 2026-12-25:
+**The 1 km around the city** was not part of the test on 2026. A hexagon outside the city takes part only if it has records. It shares weight with its neighbors like any other and is then removed. The effect on the city's hexagons, with the data of 2026-12-25 ([comparison check](notebooks/comparison_check.ipynb), section 8):
 
 | Effect | Hexagons |
 |---|---|
@@ -271,7 +271,7 @@ The tests with invented records run anywhere. `tests/test_risk_notebook.py` need
 
 Known limits, besides the ones of the data check:
 
-- Some bus lines cross hexagons on the edge of the city that are not in the list: 154 of the 501 codes, in 1.2% of the points measured along the paths. They have no value of their own: [a trip](#recorded-exposure-of-a-trip) uses the lowest value in the city there.
+- Some bus lines cross hexagons on the edge of the city that are not in the list: 159 of the 501 codes, in 0.9% of the length of the paths. They have no value of their own: [a trip](#recorded-exposure-of-a-trip) uses the lowest value in the city there.
 - The points around the city come from the same source, but whether its coverage is the same there was not checked.
 
 ## Recorded exposure of a trip
@@ -287,28 +287,42 @@ Known limits, besides the ones of the data check:
 | Bands | Compared with the lowest total of the same list: up to 1.25 times, up to 2 times, and above |
 | Order | By band. Lines in the same band count as tied and stay in the order of the search |
 | Lowest recorded exposure | The first line in this order. When all the lines are in one band, or there is only one line, none is marked |
-| Line without a route | Not calculated: it goes last, without a band. None was in this case in 400 random searches |
+| Line without a route | Not calculated: it goes last, without a band. None was in this case in 3,000 random searches |
 
-**Does it tell the lines apart?** In about 6 of 10 searches. This was measured at 10:00, between stops drawn at random 3 to 25 km apart, in the 413 searches that found two lines or more:
+The numbers below come from [`notebooks/comparison_check.ipynb`](notebooks/comparison_check.ipynb), which uses the same code as the site. It draws 3,000 trips between stops 3 to 25 km apart, on a weekday at 10:00, and compares the 905 searches that found two lines or more.
+
+**Does it tell the lines apart?** In a little over half of the searches:
 
 | Result | Searches |
 |---|---|
-| Lines in more than one band | 58% |
-| The same, for trips of 3 to 8 km | 74% |
-| The same, for trips of 15 to 25 km | 33% |
-| The line with the lowest recorded exposure is not the shortest trip | 11% |
+| Lines in more than one band | 56% |
+| The same, for trips of 3 to 8 km | 72% |
+| The same, for trips of 15 to 25 km | 37% |
+| The line with the lowest recorded exposure is not the shortest trip | 10% |
 
-In that last group, the line marked typically has 32% less recorded exposure and 232 m more walking than the shortest trip (medians).
+In that last group, the line marked typically has 30% less recorded exposure and 216 m more walking than the shortest trip (medians).
 
-**Why 1.25:** the records were drawn again at random 15 times. The order of two lines changed in 18% of the cases when they were up to 5% apart, in 2% when they were 20 to 25% apart, and in 0.5% when they were 25 to 30% apart.
+**Why 1.25:** the records were drawn again at random 30 times. The order of two lines changed in 20% of the cases when they were up to 5% apart, and in 2 to 3% when they were 20 to 30% apart. Counting all the pairs over 25% apart, it changed in 0.6%. The changes fall gradually, so 1.25 is a reasonable limit, not an exact one.
 
-**Time of day** stays out: with the notebook's pattern for five parts of the day, none of the 8,301 pairs of lines changed sides clearly (by more than 25% both ways).
+**Choices made by hand:** the walk has weight 4 because walking is about 4 times slower than the bus, which assumes that exposure grows with time. The second limit, 2, is a round number. The data does not prove either. With other choices, the searches would change this much:
+
+| Choice | A line in another band | Another line takes the place of the one marked |
+|---|---|---|
+| Walk with weight 2, not 4 | 23% | 3% |
+| Walk with weight 8 | 31% | 4% |
+| First limit at 1.15, not 1.25 | 30% | 5% |
+| First limit at 1.5 | 35% | 4% |
+| Second limit at 1.75 or 3, not 2 | 14% or 16% | 0% |
+
+The first limit also decides how often a line is marked: in 69% of the searches with 1.15, and in 38% with 1.5.
+
+**Time of day** stays out: with the notebook's pattern for five parts of the day, none of the 25,245 pairs of lines changed sides clearly (by more than 25% both ways).
 
 Known limits:
 
-- With no line within 1 km, the comparison is less reliable: the walks are long and measured in a straight line, without hills or walls. The totals of these walks were about 2 km (median) in the 28 of 150 random searches where one place would stand out.
+- With no line within 1 km, the comparison is less reliable: the walks are long and measured in a straight line, without hills or walls. One place stands out in about half of 919 random searches of this kind, and the total walk to and from it is about 2 km (median).
 - The bands compare the lines of one list. One place to get on is not compared with another. The lowest of a list can still be high for the city, and the same band in two lists does not mean the same exposure.
-- Lines just above and just below a limit are in different bands even when they are almost equal. In 1 of 10 cases where the two highlighted lines differ, the difference is 10% or less.
+- Lines just above and just below a limit are in different bands even when they are almost equal. In 3% of the cases where the two highlighted lines differ, the difference is 10% or less.
 - Random stops are not the trips people make, so the percentages above may be different in real use.
 - Drawing the records again does not measure uneven coverage: places with fewer reports still seem to have less exposure.
 - The walk is a straight line, which is not the real way on foot.
@@ -354,7 +368,7 @@ The June GTFS has the hours to the minute, but some changed. SMTR's operating pl
 | Departures, and June also had hours in it | The minutes from June |
 | Departures, but June had no hours in it | The whole band |
 
-Gaps of up to 60 minutes are joined. On weekdays, this changed the hours of 161 of the 383 lines of the search that are in the plans by an hour or more. For example, 302 now runs until 1:00 instead of 21:49, and 634 no longer runs overnight.
+Gaps of up to 60 minutes are joined. On weekdays, this changed the hours of 161 of the 383 lines of the search that are in the plans by an hour or more (counted by hand, with no code in this repository). For example, 302 now runs until 1:00 instead of 21:49, and 634 no longer runs overnight.
 
 The hours are kept apart for weekdays (`U`), Saturdays (`S`) and Sundays (`D`):
 
@@ -375,5 +389,5 @@ Known limits:
 - A code missing from the current layer may still run: the layer only covers the latest operating plan.
 - Some "new" lines may be old ones under another code, such as 498 and LECD152. Only matches found in SMTR's data or in a cited source are used.
 - Stops created after June are not in the search. This includes the ones on the new parts of the 24 changed lines: 807 and 809 now go farther than their last June stop, 809 by about 4 km. Three stops missing from the current layer were kept because the bus still passes by them (`in_current_layer` is `False`).
-- Distances in `line_stops.csv` (`meters`) are counted from the first stop. They are the planned ones from June or, for the 24 changed lines, measured on the current path. In 208 stop lists of unchanged lines, this measure was typically 37 m off the planned distance, and at most 572 m. Line 809 passes the stop Aterrado do Leme twice, 2.6 km apart, and only the second time counts.
+- Distances in `line_stops.csv` (`meters`) are counted from the first stop. They are the planned ones from June or, for the 24 changed lines, measured on the current path. In 208 stop lists of unchanged lines, this measure was typically 37 m off the planned distance, and at most 572 m (also measured by hand). Line 809 passes the stop Aterrado do Leme twice, 2.6 km apart, and only the second time counts.
 - Service hours show when buses leave the first stop. Some lines serve fewer stops at certain times, such as BRT lines overnight: `pattern` links each window to its list of stops. Where June had no hours, they can be up to 1 hour off, or up to 3 hours between 6:00 and 21:00. They are the planned hours, not proof that the buses ran. They tell whether a line is running at a given time, not how long the wait is: on weekdays, 45 lines have planned intervals of over an hour at some point.
