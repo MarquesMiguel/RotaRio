@@ -173,7 +173,7 @@ Known limits:
 
 This leaves 23,835 records in the city and 476 around it.
 
-The notebook also tests a candidate model, not used by the site yet: the weight of a record halves every 2 years, and 30% of it spreads to the hexagons around. The model and the criteria were fixed before the test on 2026, and the weights did not use that year. The data checks did include it. The candidate met all the criteria:
+The notebook also tests a candidate model, now in [`src/rotario/risk.py`](#recorded-exposure-by-hexagon): the weight of a record halves every 2 years, and 30% of it spreads to the hexagons around. The model and the criteria were fixed before the test on 2026, and the weights did not use that year. The data checks did include it. The candidate met all the criteria:
 
 | Test on 2026 | Simple count | Candidate |
 |---|---|---|
@@ -199,6 +199,40 @@ uv run --group eda jupyter nbconvert --to notebook --execute --inplace notebooks
 ```
 
 The notebook opens the file of 2026-12-25, which its text describes. With a newer download, change `FILE` in the first cell and review the text. It also saves a map in `data/`, for local use only.
+
+## Recorded exposure by hexagon
+
+`src/rotario/risk.py` applies the decisions above. **The site does not use it yet**, and it saves no file. It gives two results for each hexagon of the city:
+
+| Result | What it is |
+|---|---|
+| `simple_count` | Number of records in the city since 2018, with repeats counted once |
+| `exposure` | Share of the city's recorded exposure, from the model tested in the notebook. The shares add up to 1 |
+
+- Only the share has a meaning. It is not the chance of being shot.
+- The reference date is the date of the data. It only decides which records enter: a later date lowers every weight alike, so the shares stay the same.
+- The city has 11,141 hexagons: the ones centered in it, plus the ones on its edge with records in the city.
+- The pattern by time of day is not included, because its gain was small.
+
+**Check against the notebook:** without the 1 km around the city, the code uses the same records and gives the same results on 2026 as the table above. The two were also compared hexagon by hexagon, for each year from 2022 to 2026. The largest difference was 0.05%, because the notebook counts ages in whole days.
+
+**The 1 km around the city** was not part of the test on 2026. A hexagon outside the city takes part only if it has records. It shares weight with its neighbors like any other and is then removed. The effect on the city's hexagons, with the data of 2026-12-25:
+
+| Effect | Hexagons |
+|---|---|
+| Change of up to 1% | 97% |
+| Rise of over 10% | 133 |
+| More than doubled | 25, of which 6 end above the city's average |
+| Fall of over 5% | 1 |
+
+This corrects the edge of the city, but does not improve the prediction: from 2022 to 2025, the results with and without it are almost the same.
+
+The tests with invented records run anywhere. `tests/test_risk_notebook.py` needs the file of 2026-12-25, so it is skipped on GitHub and must be run on a computer that has it.
+
+Known limits, besides the ones of the data check:
+
+- Some bus lines cross hexagons on the edge of the city that are not in the list: 154 of the 501 codes, in 1.2% of the points measured along the paths. These places have no value yet.
+- The points around the city come from the same source, but whether its coverage is the same there was not checked.
 
 ## Bus lines: what changed since June 2026
 
