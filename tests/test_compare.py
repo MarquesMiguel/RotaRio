@@ -8,7 +8,7 @@ import pandas as pd
 import pytest
 from pyproj import Transformer
 
-from rotario.compare import compare
+from rotario.compare import compare, rank
 from rotario.published import METRIC_CRS
 
 to_degrees = Transformer.from_crs(METRIC_CRS, 4326, always_xy=True).transform
@@ -121,3 +121,94 @@ def test_order_bands_and_lowest(totals, expected):
 
 def test_case_11_no_lines():
     assert compare([], (-22.9, -43.4), (-22.9, -43.5), SHARES) == []
+
+
+EMPTY = None  # a line whose route is empty
+
+
+def answer(**totals):
+    """An answer of the search where the total of each line is its length in km."""
+    lines = []
+    for name, km in totals.items():
+        item, start, end = line(name, (0, 0), (500 * (km or 1), 0), (0, 0))
+        lines.append(item | {"route": item["route"] if km else []})
+    return {"walk_limit_m": 1000, "lines": lines, "boarding_places": []}, start, end
+
+
+AVERAGE = pd.Series({cell: 1.0 for cell in OTHERS})
+
+
+@pytest.mark.parametrize(
+    ("totals", "order", "bands", "lowest", "shortest"),
+    [
+        ({"X": 3.0, "Y": 1.0}, "YX", [1, 3], "Y", "X"),
+        ({"X": 1.0, "Y": 3.0}, "XY", [1, 3], "X", "X"),
+        ({"X": 1.2, "Y": 1.0}, "XY", [1, 1], "", "X"),
+        ({"X": 1.0}, "X", [1], "", "X"),
+        ({"A": 1.0, "V": EMPTY, "B": 3.0}, "ABV", [1, 3, None], "A", "A"),
+        ({"A": 1.0, "V": EMPTY}, "AV", [1, None], "", "A"),
+        ({"V": EMPTY, "W": EMPTY}, "VW", [None, None], "", "V"),
+    ],
+    ids=[f"case {number}" for number in range(1, 8)],
+)
+def test_lines_of_a_search(totals, order, bands, lowest, shortest):
+    lines = rank(*answer(**totals), AVERAGE)["lines"]
+    assert "".join(item["name"] for item in lines) == order
+    assert [item["band"] for item in lines] == bands
+    assert "".join(item["name"] for item in lines if item["lowest"]) == lowest
+    assert "".join(item["name"] for item in lines if item["shortest"]) == shortest
+
+
+def test_case_8_each_boarding_place_compares_its_own_lines():
+    found, *ends = answer(A=1.0, B=3.0)
+    a, b = found["lines"]
+    found["boarding_places"] = [
+        {"stop": "One", "lines": [dict(b), dict(a)]},
+        {"stop": "Two", "lines": [dict(b)]},
+    ]
+    one, two = rank(found, *ends, AVERAGE)["boarding_places"]
+    assert [(item["name"], item["band"], item["lowest"]) for item in one["lines"]] == [
+        ("A", 1, True),
+        ("B", 3, False),
+    ]
+    assert [(item["band"], item["lowest"]) for item in two["lines"]] == [(1, False)]
+
+
+def far(*options):
+    """An answer with no line within 1 km: (name, km by bus, crosses water) of each one."""
+    lines = []
+    for name, km, water in options:
+        item, start, end = line(name, (0, 0), (500 * km, 0), (0, 0))
+        walk = {"board": {"walk_m": 0}, "alight": {"walk_m": 0}}
+        lines.append(item | walk | {"bus_m": 1000 * km, "crosses_water": water})
+    found = {"walk_limit_m": None, "lines": lines, "boarding_places": []}
+    return rank(found, start, end, AVERAGE)["lines"]
+
+
+def marks(lines):
+    return [(x["name"], x["band"], x["lowest"], x["shortest"]) for x in lines]
+
+
+def test_case_9_options_far_away_are_compared_even_with_the_same_name():
+    # The same line at two places: 3.0 / 1.0 = 3, band 3.
+    lines = far(("X", 3.0, False), ("X", 1.0, False))
+    assert marks(lines) == [("X", 1, True, True), ("X", 3, False, False)]
+    assert [item["bus_m"] for item in lines] == [1000, 3000]
+
+
+def test_case_11_far_away_a_walk_across_water_is_not_compared():
+    # W would be the lowest, but nobody can walk there in a straight line.
+    lines = far(("X", 3.0, False), ("W", 0.5, True), ("Y", 1.0, False))
+    assert marks(lines) == [
+        ("Y", 1, True, True),
+        ("X", 3, False, False),
+        ("W", None, False, False),
+    ]
+
+
+@pytest.mark.parametrize(
+    "options", [[("X", 1.0, False)], [("X", 1.0, False), ("W", 3.0, True)]]
+)
+def test_case_12_far_away_one_option_is_not_compared(options):
+    for item in far(*options):
+        assert (item["band"], item["lowest"], item["shortest"]) == (None, False, False)

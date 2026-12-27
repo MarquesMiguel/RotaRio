@@ -14,12 +14,8 @@
     font: 16px/1.4 system-ui, sans-serif; color: #1c2733; background: #fff; }
   #view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   #map { flex: 1; min-height: 0; }
-  #notice { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: #f2f5f8;
-    border-bottom: 1px solid #c9d1d9; }
+  #notice { padding: 6px 12px; background: #f2f5f8; border-bottom: 1px solid #c9d1d9; }
   #notice p { font-size: .75rem; line-height: 1.3; }
-  #scale span { display: inline-block; margin-right: 12px; }
-  #scale i { display: inline-block; width: 14px; height: 12px; margin-right: 5px; vertical-align: -1px;
-    border: 1px solid #6b7785; }
   .leaflet-tile-pane { filter: grayscale(1); }
   .leaflet-container .leaflet-control-attribution { font-size: 11px; line-height: 1.3; background: rgb(255 255 255 / .9); }
   #panel { height: 40%; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 0;
@@ -43,9 +39,15 @@
   .note, #credits { font-size: .8rem; color: #4a5663; }
   #credits { padding-bottom: 12px; }
   li i { display: inline-block; width: 22px; margin-right: 8px; vertical-align: middle; }
-  .shortest { font-weight: 600; background: #ffc400; border-color: #ffc400; }
-  .shortest::before { border-top-color: #ffc400 !important; }
   .badge { display: inline-block; margin-left: 8px; padding: 2px 8px; font-size: .8rem; background: #ffc400; border-radius: 6px; }
+  .badge.lowest, .balloon { color: #fff; background: #007a4d; border-color: #007a4d; }
+  .balloon { font-weight: 600; font-size: .85rem; }
+  .balloon::before { border-top-color: #007a4d !important; }
+  li button.lowest { border: 4px solid #007a4d; }
+  #marked { max-width: 300px; padding: 6px 10px; font: 600 .85rem/1.5 system-ui, sans-serif; color: #1c2733;
+    background: #fff; border: 1px solid #6b7785; border-radius: 6px; }
+  #marked:empty { display: none; }
+  #marked i { display: inline-block; width: 22px; margin-right: 8px; vertical-align: middle; }
   #legend { display: flex; flex-wrap: wrap; gap: 2px 16px; }
   #legend span { display: flex; align-items: center; gap: 6px; }
   #legend i { width: 22px; }
@@ -106,10 +108,9 @@
 </main>
 <div id="view">
   <aside id="notice" aria-label="Sobre a exposição registrada">
-    <p>Este mapa mostra tiroteios registrados, não todos os que ocorreram. Ele não indica se um trajeto é seguro nem prevê o que vai acontecer. Este site não é oficial e não tem vínculo com o Fogo Cruzado ou a Prefeitura.</p>
-    <p id="scale"></p>
+    <p>A exposição registrada considera os tiroteios registrados, não todos os que ocorreram. Ela não indica se um trajeto é seguro nem prevê o que vai acontecer. Este site não é oficial e não tem vínculo com o Fogo Cruzado ou a Prefeitura.</p>
   </aside>
-  <div id="map" role="region" aria-label="Mapa das linhas de ônibus e da exposição registrada"></div>
+  <div id="map" role="region" aria-label="Mapa das linhas de ônibus"></div>
 </div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
@@ -125,19 +126,11 @@ const DIRECTION_STYLES = [
   { color: "#f2a900", weight: 8 },
   { color: "#12305c", weight: 3 },
 ];
+// The maintainer chose green so that this line stands out. It does not mean "safe": the
+// notice above the map says so. No other line is green, and none is red.
+const LOWEST_COLOR = "#00a86b";
 const SHORTEST_COLOR = "#ffc400";
-// No red or green: they would look like "dangerous" and "safe".
 const ROUTE_COLORS = ["#1f6fd6", "#c2338f", "#8a5a2b", "#0097c4", "#7a3fb0", "#475569"];
-// One color, from light to dark, that no line uses. These bands compare places in the city;
-// they are not the ones that compare the lines of a search.
-const EXPOSURE_COLOR = "75 63 114";
-const EXPOSURE_BANDS = [
-  { label: "sem registro desde 2018 ou fora da cidade", opacity: 0 },
-  { label: "abaixo da média", opacity: 0.18 },
-  { label: "1 a 3 vezes a média", opacity: 0.36 },
-  { label: "3 vezes ou mais", opacity: 0.58 },
-];
-const exposureColor = (band) => `rgb(${EXPOSURE_COLOR} / ${EXPOSURE_BANDS[band].opacity})`;
 const OUTLINE_COLOR = "#1c2733";
 const BACKGROUND_STYLE = { stroke: true, color: "#6b7785", weight: 1, opacity: 0.4 };
 const TAP_PX = 15;
@@ -190,7 +183,7 @@ function showCredits(sources) {
   const plans = sources["line_hours.csv"].plans.map((plan) => day(plan.data_date)).join(" e ");
   const city = "https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Geocode/Geocode_composto_SIURB/GeocodeServer";
   $("credits").innerHTML = [
-    credit("Tiroteios registrados", sources["exposure.geojson"]),
+    credit("Tiroteios registrados", sources["exposure.csv"]),
     credit("Linhas", sources["lines.geojson"]),
     credit("Paradas", sources["stops.csv"]),
     credit("Ordem das paradas", sources["line_stops.csv"]),
@@ -201,20 +194,6 @@ function showCredits(sources) {
       Se você pedir, também <a href="https://photon.komoot.io/">Photon</a>, com dados do
       <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.`,
   ].join(" ");
-}
-
-/** Explain the colors of the hexagons. */
-function showScale() {
-  $("scale").append(
-    "Exposição registrada, comparada à média da cidade: ",
-    ...EXPOSURE_BANDS.map(({ label }, band) => {
-      const color = element("i");
-      color.style.background = exposureColor(band);
-      const item = element("span");
-      item.append(color, label);
-      return item;
-    }),
-  );
 }
 
 function distance(meters) {
@@ -232,7 +211,7 @@ function stroke(color, weight) {
 const stopName = ({ stop }) => stop.replaceAll(" :: ", " · ");
 
 /** Describe a line of the search as an item of the list, named after the line or the stop. */
-function describe(line, isShortest, isBoardingOption) {
+function describe(line, bandText, isBoardingOption) {
   const stop = (end) => `${stopName(end)}, ${distance(end.walk_m)} a pé em linha reta`;
   const { start, end } = line.departures;
   let hours = `Saídas do ponto inicial: ${start} às ${end}.`;
@@ -241,8 +220,13 @@ function describe(line, isShortest, isBoardingOption) {
   const name = `${line.name} → ${line.destination}`;
   return {
     title: isBoardingOption ? stopName(line.board) : name,
-    badge: isShortest ? "Menor percurso" : "",
+    className: line.lowest ? "lowest" : "",
+    badges: [
+      line.lowest && { text: "Menor exposição registrada", className: "badge lowest" },
+      line.shortest && { text: "Menor percurso", className: "badge" },
+    ].filter(Boolean),
     details: [
+      bandText,
       isBoardingOption && `Linha ${name}`,
       `Embarque: ${stop(line.board)}`,
       `Desembarque: ${stop(line.alight)}`,
@@ -277,12 +261,18 @@ function showLegend(items) {
 
 async function start() {
   // Imported here so that a failed download also shows the error message.
-  const [{ findLines, groupLines, tripPaths }, { askCity, askPhoton, rioNow }] =
-    await Promise.all([import("./lines.js"), import("./places.js")]);
+  const [
+    { findLines, groupLines, tripPaths },
+    { askCity, askPhoton, rioNow },
+    { bandText, explain, highlights, highlightsFirst },
+  ] = await Promise.all([import("./lines.js"), import("./places.js"), import("./exposure.js")]);
   const map = L.map("map", { preferCanvas: true, zoomControl: false });
   L.control.zoom({ zoomInTitle: "Aproximar", zoomOutTitle: "Afastar" }).addTo(map);
-  const [data, exposure, sources] = await Promise.all(
-    ["lines.geojson", "exposure.geojson", "sources.json"].map(load),
+  const corner = L.control({ position: "topright" });
+  corner.onAdd = () => element("div", "", { id: "marked" });
+  corner.addTo(map);
+  const [data, sources] = await Promise.all(
+    ["lines.geojson", "sources.json"].map(load),
   );
 
   const layers = new Map();
@@ -297,18 +287,8 @@ async function start() {
     attribution:
       'Mapa: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
-  map.createPane("exposure").style.zIndex = 300; // above the background map, below the lines
-  L.geoJSON(exposure, {
-    pane: "exposure",
-    interactive: false,
-    attribution: shortCredit("Tiroteios registrados: Instituto Fogo Cruzado", sources["exposure.geojson"]),
-    style: ({ properties: { band } }) => ({
-      stroke: false, fillColor: exposureColor(band), fillOpacity: 1,
-    }),
-  }).addTo(map);
   network.addTo(map);
 
-  showScale();
   showCredits(sources);
 
   const lines = groupLines(data.features);
@@ -318,7 +298,7 @@ async function start() {
   function fit(bounds, margin = 10) {
     const creditHeight = map.attributionControl.getContainer().offsetHeight;
     map.fitBounds(bounds, {
-      paddingTopLeft: [margin, margin],
+      paddingTopLeft: [margin, $("marked").offsetHeight + margin],
       paddingBottomRight: [margin, creditHeight + margin],
       maxZoom: 16,
       animate: false, // Leaflet ignores a new view while it is still zooming
@@ -359,17 +339,17 @@ async function start() {
     fit(boundsOf(line.paths));
   }
 
-  /** Show a message and a list of buttons: {title, color, badge, details, warnings, choose}. */
+  /** Show a message and a list of buttons: {title, className, color, badges, details, warnings, choose}. */
   function showItems(items, status, extra = "") {
     $("status").textContent = status;
     $("extra").textContent = extra;
     $("list").replaceChildren(
-      ...items.map(({ title, color, badge, details = [], warnings = [], choose }) => {
-        const button = element("button", "", { type: "button" });
+      ...items.map(({ title, className = "", color, badges = [], details = [], warnings = [], choose }) => {
+        const button = element("button", "", { type: "button", className });
         button.setAttribute("aria-pressed", false);
         if (color) button.append(stroke(color, 5));
         button.append(element("strong", title));
-        if (badge) button.append(" ", element("span", badge, { className: "badge" }));
+        for (const { text, className } of badges) button.append(" ", element("span", text, { className }));
         button.append(
           ...details.map((text) => element("small", text)),
           ...warnings.map((text) => element("small", text, { className: "warning" })),
@@ -456,11 +436,14 @@ async function start() {
   const shownLines = () => (place ?? answer)?.lines ?? [];
 
   function colorOf(line) {
-    let index = answer.lines.indexOf(line);
+    if (line.lowest) return LOWEST_COLOR;
     // A line keeps its color when the person chooses another place to get on.
-    if (index < 0) index = answer.lines.findIndex(({ name }) => name === line.name);
-    if (!answer.walk_limit_m) return ROUTE_COLORS[index % ROUTE_COLORS.length];
-    return index === 0 ? SHORTEST_COLOR : ROUTE_COLORS[(index - 1) % ROUTE_COLORS.length];
+    const own = answer.lines.includes(line)
+      ? line
+      : answer.lines.find(({ name }) => name === line.name);
+    if (own.shortest) return SHORTEST_COLOR;
+    const others = answer.lines.filter(({ shortest }) => !shortest);
+    return ROUTE_COLORS[others.indexOf(own) % ROUTE_COLORS.length];
   }
 
   /** Draw a trip from where the person gets on to where they get off. */
@@ -496,7 +479,22 @@ async function start() {
     }
   }
 
+  /** Without a line within 1 km, the options are places, and a line can be in two of them. */
+  const nameOf = ({ name, board }) =>
+    answer.boarding_radius_m ? `linha ${name}, em ${stopName(board)}` : `linha ${name}`;
+
+  /** Name the lines that stand out in a corner of the map, where nothing covers them. */
+  function showMarked() {
+    const items = isTrip() ? highlights(shownLines(), nameOf) : [];
+    $("marked").replaceChildren(...items.map(({ text, line }) => {
+      const item = element("div", text);
+      if (line) item.prepend(stroke(colorOf(line), 5));
+      return item;
+    }));
+  }
+
   function drawTrip() {
+    showMarked();
     if (!isTrip()) return;
     network.setStyle(answer ? { stroke: false } : BACKGROUND_STYLE);
     showLegend([]);
@@ -507,18 +505,17 @@ async function start() {
       const style = { stroke: true, color: colorOf(chosen), weight: 5, opacity: 0.35 };
       for (const path of tripPaths(line, chosen.destination)) layers.get(path).setStyle(style);
 
-      const first = place ? chosen : answer.lines[0];
-      for (const other of shownLines()) {
-        if (other !== first && other !== chosen) drawRoute(other, { weight: 4, opacity: 0.5 });
-      }
-      for (const strong of new Set([first, chosen])) {
-        drawRoute(strong, { color: OUTLINE_COLOR, weight: 10 });
-        const route = drawRoute(strong, { weight: 6 });
-        if (strong === answer.lines[0] && answer.walk_limit_m && strong.route.length) {
-          route.bindTooltip("Menor percurso", {
-            permanent: true, direction: "top", className: "shortest",
-          });
-        }
+      const lowest = shownLines().find((line) => line.lowest);
+      const shortest = answer.lines.find((line) => line.shortest);
+      // Without a lowest one, the shortest trip stays strong, or else the shortest walk.
+      const strongest = new Set([chosen, lowest ?? (place ? chosen : shortest ?? answer.lines[0])]);
+      const others = shownLines().filter((line) => !strongest.has(line));
+      for (const other of others) if (!other.shortest) drawRoute(other, { weight: 4, opacity: 0.4 });
+      for (const other of others) if (other.shortest) drawRoute(other, { weight: 6, opacity: 0.7 });
+      for (const strong of strongest) {
+        const extra = strong === lowest ? 3 : 0;
+        drawRoute(strong, { color: OUTLINE_COLOR, weight: 10 + 2 * extra });
+        drawRoute(strong, { weight: 6 + extra });
       }
       if (boardingRadius()) drawBoardingOptions();
       mark(chosen.board_at, "Embarque", "bottom", "#12305c");
@@ -526,6 +523,13 @@ async function start() {
     }
     for (const [side, place] of Object.entries(places)) {
       if (place) mark(place, SIDES[side].label, "top", "#b3261e");
+    }
+    // Drawn last, so that no other label covers it.
+    const lowest = chosen && shownLines().find((line) => line.lowest);
+    if (lowest) {
+      drawRoute(lowest, { opacity: 0 }).bindTooltip("Menor exposição registrada", {
+        permanent: true, direction: "top", className: "balloon",
+      });
     }
   }
 
@@ -629,7 +633,10 @@ async function start() {
     if (!isTrip()) return;
     $("all").hidden = !place;
     const texts = options.map((option) => {
-      const walk = distance(option.lines[0].board.walk_m); // two places can have the same name
+      const { lat, lon } = option.at;
+      // The first line of the list may stop somewhere else near this place.
+      const { board } = option.lines.find(({ board_at: at }) => at.lat === lat && at.lon === lon);
+      const walk = distance(board.walk_m); // two places can have the same name
       return `${stopName(option)}, a ${walk}${option.crosses_water ? " (cruza a água)" : ""}`;
     });
     $("place").replaceChildren(
@@ -651,16 +658,16 @@ async function start() {
     const { walk_limit_m: limit, unchecked_lines: unchecked } = answer;
     const found = shownLines();
     const radius = answer.boarding_radius_m;
-    const items = found.map((line, index) => ({
-      ...describe(line, Boolean(limit) && !place && index === 0, Boolean(radius)),
+    const items = found.map((line) => ({
+      ...describe(line, bandText(line, found), Boolean(radius)),
       color: colorOf(line),
       choose: () => choose(line),
     }));
     let status = "Não encontramos linha direta entre esses pontos nesse horário.";
     if (place) {
-      status = `Embarque a até 400 m da parada ${stopName(place)}: ${count(found)}. A ordem considera a caminhada e o trecho de ônibus, não os tiroteios registrados.`;
+      status = `Embarque a até 400 m da parada ${stopName(place)}: ${count(found)}. ${explain(found, limit)}`;
     } else if (found.length && limit) {
-      status = `${found.length === 1 ? "1 linha direta" : `${found.length} linhas diretas`}. A ordem considera a caminhada e o trecho de ônibus, não os tiroteios registrados. As cores só diferenciam as linhas.`;
+      status = `${found.length === 1 ? "1 linha direta" : `${found.length} linhas diretas`}. ${explain(found, limit)}`;
       if (boardingRadius()) {
         status += " Para embarcar em outro lugar, escolha um ponto do círculo ou use a caixa “Embarque”.";
       }
@@ -668,10 +675,10 @@ async function start() {
       const places = found.length === 1
         ? "1 local de embarque"
         : `${found.length} locais de embarque, para você escolher na lista ou no mapa`;
-      status = `Nenhuma linha a até 1 km. No círculo de ${distance(radius)} em volta da origem, mostramos ${places}.`;
+      status = `Nenhuma linha a até 1 km. No círculo de ${distance(radius)} em volta da origem, mostramos ${places}. ${explain(found, limit)}`;
     } else if (found.length) {
       const walk = Math.max(found[0].board.walk_m, found[0].alight.walk_m);
-      status = `Nenhuma linha a até 1 km. A de menor caminhada exige ${distance(walk)} a pé em uma das pontas.`;
+      status = `Nenhuma linha a até 1 km. A de menor caminhada exige ${distance(walk)} a pé em uma das pontas. ${explain(found, limit)}`;
     }
     const passes = unchecked.length === 1 ? "Também passa" : "Também passam";
     const extra = unchecked.length
@@ -745,7 +752,7 @@ async function start() {
     }
     if (!isCurrent()) return;
     if (result.detail) return say([], result.detail);
-    answer = result;
+    answer = { ...result, lines: highlightsFirst(result.lines) };
     chosen = answer.lines[0] ?? null;
     showAnswer();
     drawTrip();
@@ -805,6 +812,7 @@ async function start() {
       drawTrip();
       fitTrip();
     } else {
+      showMarked();
       tripLayer.clearLayers();
       showAll();
       search();

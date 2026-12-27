@@ -11,18 +11,9 @@ uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
 
 Then go to <http://127.0.0.1:8001>. In "Trajeto", the origin is an address, the current location (if the person allows it) or a point on the map; the destination is an address or a point on the map. In "Linhas", type a line number or tap a street. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
 
-After a search, the map shows every line found, each only from where the person gets on to where they get off. The first one is yellow, with the label "Menor percurso". A circle of 1 km around the origin has up to 5 other places to get on. Choosing one, on the map or in the "Embarque" box, shows only the lines that stop near it, with the walk and the trip from there. When no line is within 1 km, the first one is blue and has no label, and the map shows a circle of 2.5 km around the origin with up to 5 places to get on, to choose from. The others are thinner and fainter. Choosing a line brings its trip to the front and shows the rest of its path faintly. The colors only tell the lines apart: they say nothing about recorded shootings. They repeat when there are many lines, and lines on the same street cover each other.
+After a search, the map shows every line found, each only from where the person gets on to where they get off. The line with the lowest [recorded exposure](#recorded-exposure-of-a-trip) stands out: it is green, with a wider border and the label "Menor exposição registrada" on the map, and it comes first in the list, already chosen, with a green frame. The shortest trip comes second, in a fainter yellow. The others follow by band, and each line says its own. A box in the corner of the map names the line with the lowest recorded exposure and the shortest trip, with their colors, or says that the exposure of all the lines is alike. When they are all alike, or there is nothing to compare, the page says so. A circle of 1 km around the origin has up to 5 other places to get on. Choosing one, on the map or in the "Embarque" box, shows only the lines that stop near it, with the walk and the trip from there, compared only with each other. When no line is within 1 km, the map shows a circle of 2.5 km around the origin with up to 5 places to get on, to choose from, compared in the same way and with a warning that the walk is long. When there is only one option, or no comparison, the box says so. The others are thinner and fainter. Choosing a line brings its trip to the front and shows the rest of its path faintly. Green does not mean that a trip is safe: it only marks the lowest recorded exposure of that list. When the exposure of all the lines is alike, none is green, and the shortest trip is the one that stands out. The other colors only tell the lines apart. They repeat when there are many lines, and lines on the same street cover each other.
 
-Behind the lines, both tabs show the [recorded exposure](#recorded-exposure-by-hexagon) of each part of the city in three bands of one color, and a strip above the map says what it does not mean. The bands compare places with the city's average:
-
-| On the map | Exposure | Hexagons |
-|---|---|---|
-| No color | Below the average, with no records since 2018. Places outside the city have no color either, because they are not measured | 7,876 |
-| Light | Below the average, with records | 940 |
-| Medium | From 1 to 3 times the average | 1,476 |
-| Dark | 3 times the average or more | 849 |
-
-166 of the hexagons with a color have no records of their own: their value comes from the ones around them. The map does not show how many records there are, and tapping a hexagon says nothing about it.
+A strip above the map says what the recorded exposure does not mean. The map does not show the exposure of each part of the city: it was tried in bands of color behind the lines and removed, to keep the attention on the lines found.
 
 The code that names and finds the lines, and reads the answers of the address services, is tested with Node (22.7 or later):
 
@@ -73,7 +64,7 @@ How it chooses:
 | Lines | 443: those whose path is the same since June, or changed but still has all their June stops, without the four that left SMTR's operating plan (see [below](#bus-lines-what-changed-since-june-2026)) |
 | Walk | Every line up to 1 km away in a straight line, at each end, so that they can be compared. `long_walk` is `true` when either walk is over 400 m |
 | Other places to get on | `boarding_places` has up to 5 places within 1 km of the origin, for the person to choose when the suggested stop is out of reach. Each has the best remaining stop and the other remaining ones up to 400 m from it, so a stop is in one place only. It lists every line that stops there, each at its best stop. Main stops are more than 400 m apart. It is empty when there is only one place |
-| No line within 1 km | `walk_limit_m` is `null`, and `lines` has up to 5 places to get on instead, up to 2.5 km from the origin (`boarding_radius_m`), of lines that stop up to 2.5 km from the destination. They are more than 400 m apart, and each has the line with the shortest walk. `also` names the other lines between the same two stops |
+| No line within 1 km | `walk_limit_m` is `null`, and `lines` has up to 5 places to get on instead, up to 2.5 km from the origin (`boarding_radius_m`), of lines that stop up to 2.5 km from the destination. They are more than 400 m apart, and each has the line with the shortest walk. Recorded exposure is compared between these places when there are two or more. The ones with a walk across water are left out of it. `also` names the other lines between the same two stops |
 | Walks across water | A place whose straight walk goes more than 20 m outside Rio and the neighboring cities comes after the others, with `crosses_water` set to `true` |
 | Nothing within 2.5 km either | The one line with the shortest walk, however long it is, with `boarding_radius_m` set to `null` |
 | Time | The time must be within the hours when buses leave the first stop. The response has these hours, and says when the time is in their first or last hour. When a line serves fewer stops at certain times, the hours are those of the two stops chosen |
@@ -81,10 +72,10 @@ How it chooses:
 | Where to get on and off | The pair of stops with the smallest 4 × meters on foot + meters by bus. In the June data, buses average 20 km/h, about 4 times walking speed |
 | Stops | Each line has the name, walk and coordinates (`board_at`, `alight_at`) of the two stops |
 | Route | `route` is the part of the line's current path between the two stops. When the bus passes a stop more than once, the pass that best fits the distance by bus counts |
-| Order | The same sum, smallest first. It says nothing about recorded shootings |
+| Order | By `band` of [recorded exposure](#recorded-exposure-of-a-trip), from 1 (lowest) to 3, and then by the same sum, smallest first. `lowest` marks the line with the lowest recorded exposure, and `shortest` the one with the smallest sum. The values themselves are not in the response. The page then moves the shortest trip to the second place. With no line within 1 km, the shortest walk comes first inside each band, `shortest` marks the smallest sum among the places shown, and `band` is `null` for places across water or when there are fewer than two to compare |
 | Lines outside the search | Listed in `unchecked_lines` when their current path passes up to 1 km from both points. Their stops, direction and hours were not checked |
 
-At 10:00 this returns 16 lines, starting with 229, 415 and 217. Four of them have stops up to 400 m away at both ends: 229, 415, 217 and 422. The list is empty when no line helps, such as when walking straight there is shorter than walking to and from the stops.
+At 10:00 this returns 16 lines, starting with 415, 217 and 422, in band 1. Line 229 comes next: it is the shortest trip, but is in band 2. Only these four have stops up to 400 m away at both ends. The list is empty when no line helps, such as when walking straight there is shorter than walking to and from the stops.
 
 The location goes in the body of the request, not in the address, and is not stored or logged.
 
@@ -98,7 +89,7 @@ Known limits:
 - Points outside the city are refused, even close to a stop in Rio. The official outline ends at the shore, so a pier such as Marina da Glória can count as outside.
 - With nothing within 2.5 km, the walk can be many kilometers: 10.5 km from Terminal Alvorada to Ilha do Governador.
 - It does not cover transfers, waiting time, weekends or holidays.
-- On a computer, the API uses about 190 MB of memory, or 233 MB at most with 40 searches at the same time. One search takes under 0.2 seconds, or up to about 1.1 seconds when the same computer is limited to 10% of a processor, the share of the free server. On the server, one search took 0.8 seconds. Its memory use was not recorded.
+- On a computer, the API uses about 190 MB of memory, or about 290 MB at most with 40 searches at the same time. One search takes under 0.2 seconds. When the same computer is limited to 10% of a processor, the share of the free server, 14 searches took 0.95 seconds (median), and the slowest took 3 seconds, with about 0.4 to 1.2 seconds for the recorded exposure in the two examples measured. On the server, one search took 0.8 seconds before the exposure was added. Its memory use was not recorded.
 
 ## Publishing
 
@@ -139,7 +130,7 @@ uv run python -m rotario.risk  # needs the shootings, see below
 | Bus stops (`stops.csv`) | [SMTR, bus stops](https://www.arcgis.com/home/item.html?id=fd07613c9a1c45299389c0f7cff8e2a0) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Only stops in `line_stops.csv`; the ones missing from this layer come from the GTFS |
 | Stop order and distances, service hours and change report (`line_stops.csv`, `line_hours.csv`, `divergence.csv`) | [SMTR, GTFS](https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Weekdays only; compared with the bus paths; hours corrected with the plans below |
 | Departures by time of day (used in `line_hours.csv`) | [SMTR, operating plans](https://transportes.prefeitura.rio/linhas-de-onibus/) | None stated in the plans | Only the corrected hours are published, not the plans |
-| Recorded exposure (`exposure.csv`, `exposure.geojson`) | [Instituto Fogo Cruzado](https://fogocruzado.org.br/), through its [API](https://api.fogocruzado.org.br/docs) | Free to use, citing the source ([terms](https://api.fogocruzado.org.br/sign-up)) | Added up by hexagon and rounded, with no counts, dates or places of the records |
+| Recorded exposure (`exposure.csv`) | [Instituto Fogo Cruzado](https://fogocruzado.org.br/), through its [API](https://api.fogocruzado.org.br/docs) | Free to use, citing the source ([terms](https://api.fogocruzado.org.br/sign-up)) | Added up by hexagon and rounded, with no counts, dates or places of the records |
 
 SMTR is Rio's Municipal Department of Transport. The dates of each download and of the source data are in `published/sources.json`.
 
@@ -232,16 +223,15 @@ The notebook opens the file of 2026-12-25, which its text describes. With a newe
 - The city has 11,141 hexagons: the ones centered in it, plus the ones on its edge with records in the city.
 - The pattern by time of day is not included, because its gain was small.
 
-Only the exposure is published, in two files made by `uv run python -m rotario.risk`:
+Only the exposure is published, in a file made by `uv run python -m rotario.risk`:
 
 | File | Content | Used by |
 |---|---|---|
-| `exposure.csv` | Each hexagon and its exposure, as times the city's average | Nothing yet: it is for the list of lines |
-| `exposure.geojson` | One outline for each band of [the map](#map) | The page |
+| `exposure.csv` | Each hexagon and its exposure, as times the city's average | The API, to compare the lines of a search |
 
 The command reads the file of 2026-12-25. With a newer download, change `FILE` in `src/rotario/risk.py` first.
 
-**Rounding:** the values have one decimal place, and 0.1 is the lowest. The formula is public, so an exact value would give away the day of a record alone in its hexagon, as in 1,064 of them. With this rounding, the day worked out is typically 91 days off. Whether a hexagon has records can still be worked out, and the map shows it for the ones below the average.
+**Rounding:** the values have one decimal place, and 0.1 is the lowest. The formula is public, so an exact value would give away the day of a record alone in its hexagon, as in 1,064 of them. With this rounding, the day worked out is typically 91 days off. Whether a hexagon has records can still be worked out.
 
 The cost was measured in 699 random searches with two lines or more, at 10:00:
 
@@ -250,8 +240,6 @@ The cost was measured in 699 random searches with two lines or more, at 10:00:
 | Two significant digits | 1.9% | 0.6% | 20 days |
 | **One decimal place** | **3.4%** | **1.1%** | **91 days** |
 | One significant digit | 14.4% | 6.3% | 196 days |
-
-The bands of the map use the rounded values, so 61 hexagons just below the average and 15 just below 3 times it are in the band above.
 
 **Check against the notebook:** without the 1 km around the city, the code uses the same records and gives the same results on 2026 as the table above. The two were also compared hexagon by hexagon, for each year from 2022 to 2026. The largest difference was 0.05%, because the notebook counts ages in whole days.
 
@@ -275,17 +263,18 @@ Known limits, besides the ones of the data check:
 
 ## Recorded exposure of a trip
 
-`src/rotario/compare.py` adds up the recorded exposure of each line found by the search and puts the lines in bands. **The site and the API do not use it yet**, and it saves no file.
+`src/rotario/compare.py` adds up the recorded exposure of each line found by the search and puts the lines in bands. The API does this for the list of lines and, separately, for each other place to get on. It uses the rounded values of `exposure.csv`, and saves nothing.
 
 | Topic | Rule |
 |---|---|
 | Bus | Only the part between the two stops: km in each hexagon × its exposure, where 1 is the city's average. Passing the same place again counts again |
 | Walk | Also counts, in a straight line at each end, with weight 4, as in the search |
-| Per km | Of the bus part only. It does not change the order |
+| Per km | Of the bus part only. It does not change the order, and neither the API nor the site shows it |
 | Hexagons without a value | The lowest value in the city |
-| Bands | Compared with the lowest total of the same search: up to 1.25 times, up to 2 times, and above |
+| Bands | Compared with the lowest total of the same list: up to 1.25 times, up to 2 times, and above |
 | Order | By band. Lines in the same band count as tied and stay in the order of the search |
 | Lowest recorded exposure | The first line in this order. When all the lines are in one band, or there is only one line, none is marked |
+| Line without a route | Not calculated: it goes last, without a band. None was in this case in 400 random searches |
 
 **Does it tell the lines apart?** In about 6 of 10 searches. This was measured at 10:00, between stops drawn at random 3 to 25 km apart, in the 413 searches that found two lines or more:
 
@@ -304,7 +293,8 @@ In that last group, the line marked typically has 32% less recorded exposure and
 
 Known limits:
 
-- The bands compare the lines of one search. The lowest of a search can still be high for the city, and the same band in two searches does not mean the same exposure.
+- With no line within 1 km, the comparison is less reliable: the walks are long and measured in a straight line, without hills or walls. The totals of these walks were about 2 km (median) in the 28 of 150 random searches where one place would stand out.
+- The bands compare the lines of one list. One place to get on is not compared with another. The lowest of a list can still be high for the city, and the same band in two lists does not mean the same exposure.
 - Lines just above and just below a limit are in different bands even when they are almost equal. In 1 of 10 cases where the two highlighted lines differ, the difference is 10% or less.
 - Random stops are not the trips people make, so the percentages above may be different in real use.
 - Drawing the records again does not measure uneven coverage: places with fewer reports still seem to have less exposure.
