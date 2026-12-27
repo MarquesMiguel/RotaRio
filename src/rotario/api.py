@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from rotario.compare import rank
 from rotario.days import days_around, describe_day
-from rotario.published import METRIC_CRS, PUBLISHED
+from rotario.published import METRIC_CRS, MODEL, PUBLISHED
 from rotario.search import load_network, search
 
 # Land of the neighboring cities, drawn by hand on the map: walking there is not crossing
@@ -41,7 +41,7 @@ NEIGHBORS = shapely.Polygon(
 
 app = FastAPI(title="RotaRio")
 network = load_network(PUBLISHED)
-shares = pd.read_csv(PUBLISHED / "exposure.csv", index_col="cell")["exposure"]
+shares = pd.read_csv(MODEL / "exposure.csv", index_col="cell")["exposure"]
 boundary = gpd.read_file(PUBLISHED / "municipality.geojson").geometry
 city = boundary.union_all()
 neighbors = gpd.GeoSeries([NEIGHBORS], crs=boundary.crs)
