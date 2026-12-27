@@ -1,16 +1,23 @@
 /** Puts the page together: the two tabs, the map and the list of all the lines. */
 
-import { choose, choosePlace, pressChosen, showPlaces } from "./answer.js";
+import {
+  backToList, choose, choosePlace, closeBoarding, closeLine, offerBoarding, openLine, pressChosen,
+  showPlaces,
+} from "./answer.js";
 import { shortCredit, showCredits } from "./credits.js";
+import { startDialogs } from "./dialogs.js";
 import { $, count } from "./dom.js";
+import { raise, startDrawer } from "./drawer.js";
 import { offerPoint, startForm } from "./form.js";
 import { destinations, findLines } from "./lines.js";
-import { press, showItems, showMessage } from "./list.js";
+import { nameParts, press, showItems, showMessage } from "./list.js";
 import {
-  addPaths, clearTrip, drawLine, drawNetwork, drawTrip, fitNetwork, fitTrip, lines, linesNear, map,
-  onPick, showMarked,
+  addCity, addPaths, clearTrip, drawLine, drawNetwork, drawTrip, fitCity, fitTrip, lines, linesNear, map,
+  onPick, WIDE,
 } from "./map.js";
-import { isTrip, trip } from "./trip.js";
+import { ROUTE_COLORS, isTrip, trip } from "./trip.js";
+
+const DOUBLE_TAP_MS = 300; // a second tap before this is to zoom, and marks nothing
 
 let notReady = "Carregando as linhas…"; // why the tab "Linhas" has no lines, or ""
 
@@ -33,11 +40,16 @@ function select(line, button) {
 }
 
 function showList(found, status) {
-  const items = found.map((line) => ({
-    title: line.name,
-    details: [destinations(line.paths)],
-    choose: (button) => select(line, button),
-  }));
+  const items = found.map((line) => {
+    const { number, kind } = nameParts(line.name);
+    return {
+      plate: number,
+      color: ROUTE_COLORS[0],
+      title: destinations(line.paths),
+      kind,
+      choose: (button) => select(line, button),
+    };
+  });
   showItems(items, status);
 }
 
@@ -57,15 +69,16 @@ function listNear(layerPoint) {
   if (!found.length) return;
   $("number").value = "";
   showAll();
+  raise();
   showList(found, `${count(found)} perto do toque. Escolha uma ou aproxime o mapa.`);
 }
 
 function showTab(toTrip) {
-  $("panel").classList.toggle("trip", toTrip);
+  document.body.classList.toggle("trip", toTrip);
   $("show-trip").setAttribute("aria-pressed", toTrip);
   $("show-lines").setAttribute("aria-pressed", !toTrip);
-  for (const id of ["trip", "credits"]) $(id).hidden = !toTrip;
   $("by-number").hidden = toTrip;
+  raise();
   map.closePopup();
   showPlaces();
   if (toTrip) {
@@ -73,8 +86,9 @@ function showTab(toTrip) {
     pressChosen();
     drawTrip();
     fitTrip();
+    if (WIDE.matches && trip.chosen && !trip.choosing) openLine({ moves: false });
   } else {
-    showMarked();
+    closeLine();
     clearTrip();
     showAll();
     search();
@@ -99,14 +113,25 @@ async function showPaths(download) {
 export async function start() {
   const paths = load("lines.geojson");
   paths.catch(() => {}); // showPaths explains it
+  startDialogs();
+  startDrawer();
+  load("municipality.geojson").then(addCity).catch(console.error); // the API checks the limit too
   const sources = await load("sources.json");
   showCredits(sources);
   map.attributionControl.addAttribution(shortCredit("Linhas: SMTR", sources["lines.geojson"]));
 
   onPick({ line: choose, place: choosePlace });
-  map.on("click", ({ latlng, layerPoint }) => {
-    if (isTrip()) offerPoint(latlng.wrap());
-    else listNear(layerPoint);
+  let taps = []; // the ones that may still be the start of a double tap
+  map.on("click", ({ latlng, layerPoint, originalEvent }) => {
+    if (!isTrip()) return listNear(layerPoint);
+    if (originalEvent.detail > 1) return;
+    taps.push(setTimeout(() => {
+      if (isTrip()) offerPoint(latlng.wrap());
+    }, DOUBLE_TAP_MS));
+  });
+  map.on("dblclick", () => {
+    taps.forEach(clearTimeout);
+    taps = [];
   });
   $("show-trip").addEventListener("click", () => showTab(true));
   $("show-lines").addEventListener("click", () => showTab(false));
@@ -114,18 +139,21 @@ export async function start() {
     showAll();
     search();
   });
-  $("place").addEventListener("change", ({ target }) => {
-    choosePlace(trip.answer.boarding_places[target.selectedIndex - 1] ?? null);
-  });
+  $("elsewhere").addEventListener("click", offerBoarding);
+  $("back").addEventListener("click", closeBoarding);
   $("all").addEventListener("click", () => {
     if (isTrip()) return choosePlace(null);
     $("number").value = "";
     showAll();
     search();
-    fitNetwork();
+    fitCity();
     $("number").focus();
+  });
+  $("diagram").addEventListener("click", ({ target }) => {
+    if (target.matches(".close-line")) backToList();
   });
   startForm();
   showTab(true);
+  fitCity();
   showPaths(paths);
 }

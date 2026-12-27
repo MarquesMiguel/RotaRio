@@ -13,6 +13,24 @@ export function distance(meters) {
   return `${(meters / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`;
 }
 
+/** The mark of a place to get on, on the map and in the list: a bus or, on a phone, a letter. */
+export function placeMark(index) {
+  const mark = element("span", "", { className: "mark" });
+  const icon = document.querySelector("#elsewhere svg").cloneNode(true);
+  mark.append(icon, element("span", String.fromCharCode(65 + index)));
+  return mark;
+}
+
+const DARK_TEXT = new Set(["#00b368", "#ffd700"]); // white text would not have enough contrast
+
+/** The number of a line over its color. */
+export function plate(number, color) {
+  const box = element("span", number, { className: "plate" });
+  box.style.background = color;
+  if (DARK_TEXT.has(color)) box.classList.add("dark");
+  return box;
+}
+
 /** A short stroke in the color that a line has on the map. */
 export function stroke(color, weight) {
   const line = element("i");
@@ -20,6 +38,6 @@ export function stroke(color, weight) {
   return line;
 }
 
-export const stopName = ({ stop }) => stop.replaceAll(" :: ", " · ");
+export const stopName = ({ stop }) => stop.replaceAll(" :: ", ", ");
 
 export const count = (found) => (found.length === 1 ? "1 linha" : `${found.length} linhas`);
