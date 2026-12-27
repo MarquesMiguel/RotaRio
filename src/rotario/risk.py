@@ -3,7 +3,7 @@
 The rules and weights were chosen and tested in notebooks/data_check.ipynb. A record is
 not the same as an occurrence, and the result is not the chance of being shot.
 
-With the shootings downloaded, update the files of the site with:
+With the shootings downloaded, update the exposure used by the API with:
 uv run python -m rotario.risk
 """
 
@@ -18,7 +18,7 @@ import h3
 import numpy as np
 import pandas as pd
 
-from rotario.published import METRIC_CRS, PUBLISHED, RAW, save_sources
+from rotario.published import METRIC_CRS, MODEL, PUBLISHED, RAW, save_sources
 
 LEVEL = 9  # H3 hexagons, about 200 m on each side
 START = "2018-01-01"  # before it, many records have no real time
@@ -146,7 +146,7 @@ def main():
     records = select(load(FILE), boundary)
     cells = city_cells(records, boundary)
     values = times_average(exposure(records, cells, updated))
-    values.rename_axis("cell").rename("exposure").to_csv(PUBLISHED / "exposure.csv")
+    values.rename_axis("cell").rename("exposure").to_csv(MODEL / "exposure.csv")
 
     entry = {
         "name": "API Fogo Cruzado",

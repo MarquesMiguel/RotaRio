@@ -1,5 +1,13 @@
 # RotaRio
-Rewrite of Rota Rio, originally a group project. Safer public transit routes in Rio de Janeiro.
+
+Map of exposure to recorded shootings along Rio de Janeiro bus lines, with search for direct lines between two points. It is a rewrite of [Rota Rio](https://github.com/tchelonsius/RotaRio), originally a group project.
+
+Two parts of the original were left out because its results did not use them:
+
+| Part of the original | Why it is not here |
+|---|---|
+| Analysis of the crime data of ISP, the state's public security institute | It was in a separate notebook, and the risk index did not use it |
+| Model for the GraphHopper route planner | The app wrote the file every time it started, but nothing read it. This project compares existing bus lines, so it does not need a route planner |
 
 ## Map
 
@@ -112,12 +120,12 @@ The site runs on the free plan of [Render](https://render.com/docs/free), descri
 Known limits:
 
 - This is a test version: the page asks search engines not to list it.
-- There is no limit on use. The free plan includes [5 GB of traffic a month](https://render.com/docs/outbound-bandwidth). Without a payment card in the account, going over it stops the site until the next month, at no cost.
+- There is no limit on use per person: that would need the visitors' IP addresses. The API only refuses new connections when 40 are open, and the page then tries again for up to 60 seconds. The free plan includes [5 GB of traffic a month](https://render.com/docs/outbound-bandwidth). Without a payment card in the account, going over it stops the site until the next month, at no cost.
 - The API has 512 MB of memory and 10% of a processor, so many searches at the same time wait in line.
 
 ## Data
 
-`published/` holds small, public files that are ready to use. To download the sources again and rebuild them:
+`published/` holds small, public files that are ready to use, all of them on the site. `model/` holds `exposure.csv`, which only the API reads. To download the sources again and rebuild them:
 
 ```bash
 uv run python -m rotario.boundaries
@@ -226,7 +234,7 @@ The notebook opens the file of 2026-12-25, which its text describes. With a newe
 - The city has 11,141 hexagons: the ones centered in it, plus the ones on its edge with records in the city.
 - The pattern by time of day is not included, because its gain was small.
 
-Only the exposure is published, in a file made by `uv run python -m rotario.risk`:
+Only the exposure is public, in a file in `model/` made by `uv run python -m rotario.risk`:
 
 | File | Content | Used by |
 |---|---|---|
@@ -243,6 +251,8 @@ The cost was measured in 699 random searches with two lines or more, at 10:00:
 | Two significant digits | 1.9% | 0.6% | 20 days |
 | **One decimal place** | **3.4%** | **1.1%** | **91 days** |
 | One significant digit | 14.4% | 6.3% | 196 days |
+
+**Where the file is:** in this repository, so that anyone can run the project, but not on the site. With it, someone could list places by recorded exposure, which this project avoids, because more records can mean more reporting and such a list would stigmatize them. Keeping it off the site makes this less likely, not impossible: the file is still public here and in the history of the repository.
 
 **Check against the notebook:** without the 1 km around the city, the code uses the same records and gives the same results on 2026 as the table above. The two were also compared hexagon by hexagon, for each year from 2022 to 2026. The largest difference was 0.05%, because the notebook counts ages in whole days.
 

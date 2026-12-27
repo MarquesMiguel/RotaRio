@@ -15,6 +15,18 @@ services:
       - path: /lines.geojson
         name: Content-Type
         value: application/json
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      # Other sites cannot show the page inside theirs. This covers the static site: the
+      # API also serves the page, at its own address, without these headers.
+      - path: /*
+        name: Content-Security-Policy
+        value: "frame-ancestors 'none'; base-uri 'none'; object-src 'none'"
+      # OpenStreetMap asks for the address of the site, so it cannot be hidden.
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin
     # The browser only sees the address of the page, as in development.
     routes:
       - type: rewrite
@@ -31,6 +43,8 @@ services:
     region: virginia
     # Without compiled files, waking up took 49 s instead of 15 s in a local simulation.
     buildCommand: uv sync --locked --no-dev --compile-bytecode
-    # No access log: it would record network addresses.
-    startCommand: uv run --no-sync uvicorn rotario.api:app --host 0.0.0.0 --port $PORT --no-access-log
+    # No access log: it would record network addresses. The API accepts 40 connections,
+    # the most tested, and refuses the next ones: the page tries again on its own.
+    # The limit is 41 because uvicorn refuses the connection that reaches it.
+    startCommand: uv run --no-sync uvicorn rotario.api:app --host 0.0.0.0 --port $PORT --no-access-log --limit-concurrency 41
     autoDeployTrigger: checksPass

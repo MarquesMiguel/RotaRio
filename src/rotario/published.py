@@ -1,4 +1,4 @@
-"""Shared paths and source credits for the files in published/."""
+"""Shared paths, and source credits for the public files."""
 
 import json
 from datetime import date
@@ -6,7 +6,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).parents[2]
 RAW = ROOT / "data" / "raw"
-PUBLISHED = ROOT / "published"
+PUBLISHED = ROOT / "published"  # everything here is on the site
+MODEL = ROOT / "model"  # public in git, but not on the site
 
 METRIC_CRS = 31983  # SIRGAS 2000 / UTM 23S, in meters
 
