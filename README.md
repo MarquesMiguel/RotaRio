@@ -355,6 +355,8 @@ The current layer has 501 codes, 19 of them with no match in June. A path counts
 
 Of the 58 lines with a changed path, 24 can be in the search, such as 302, 639 and 665. In every direction, all their June stops are up to 50 m from the current path, which passes them in the same order. Their distances are measured on the current path. The other 34, the 19 new lines and the one not compared are only on the map.
 
+**The stops of the 34 and the 19 could not be worked out from their paths.** A method was tried on lines with known stops, with the limits set before it was written ([stop order check](notebooks/stop_order_check.ipynb)). On the 152 lines used to tune it, it failed 5 of the 8 measures: 5.9% of the simulated searches sent the person to a stop where the line does not call (the limit was 1%), and only 22% of the lines it answered came out fully usable (the limit was 90%). Lines on the same street often use different stops, and the path does not show which. The final test, on 219 other lines, was not run, so they can still test another method.
+
 Codes with letters are kinds of service, not separate lines. The files give the line number and the kind of service in Portuguese:
 
 | Letters | Service | Meaning |
@@ -378,7 +380,7 @@ The June GTFS has the hours to the minute, but some changed. SMTR's operating pl
 | Departures, and June also had hours in it | The minutes from June |
 | Departures, but June had no hours in it | The whole band |
 
-Gaps of up to 60 minutes are joined. On weekdays, this changed the hours of 161 of the 383 lines of the search that are in the plans by an hour or more (counted by hand, with no code in this repository). For example, 302 now runs until 1:00 instead of 21:49, and 634 no longer runs overnight.
+Gaps of up to 60 minutes are joined. On weekdays, this changed the hours of 159 of the 383 lines of the search that are in the plans by an hour or more ([current stops](notebooks/current_stops.ipynb), section 1). For example, 302 now runs until 1:00 instead of 21:49, and 634 no longer runs overnight.
 
 The hours are kept apart for weekdays (`U`), Saturdays (`S`) and Sundays (`D`):
 
@@ -397,7 +399,7 @@ Known limits:
 
 - "Same path" means the two sources agree, not that someone checked it on the street. The press reported changes to SN355 and 857 in July 2026 that do not appear in the current layer.
 - A code missing from the current layer may still run: the layer only covers the latest operating plan.
-- Some "new" lines may be old ones under another code, such as 498 and LECD152. Only matches found in SMTR's data or in a cited source are used.
+- Some "new" lines may be old ones under another code, such as 498 and LECD152. Only matches found in SMTR's data or in a cited source are used. Two of them, 826 (now LECD157) and 856 (now LECD156), rest on SMTR's data alone: no other source was found to confirm them.
 - Stops created after June are not in the search. This includes the ones on the new parts of the 24 changed lines: 807 and 809 now go farther than their last June stop, 809 by about 4 km. Three stops missing from the current layer were kept because the bus still passes by them (`in_current_layer` is `False`).
-- Distances in `line_stops.csv` (`meters`) are counted from the first stop. They are the planned ones from June or, for the 24 changed lines, measured on the current path. In 208 stop lists of unchanged lines, this measure was typically 37 m off the planned distance, and at most 572 m (also measured by hand). Line 809 passes the stop Aterrado do Leme twice, 2.6 km apart, and only the second time counts.
+- Distances in `line_stops.csv` (`meters`) are counted from the first stop. They are the planned ones from June or, for the 24 changed lines, measured on the current path. In the stop lists of the unchanged lines, this measure was typically 36 m off the planned distance, and at most 572 m when each list is measured on its own drawing ([current stops](notebooks/current_stops.ipynb), section 2). Line 809 passes the stop Aterrado do Leme twice, 2.6 km apart, and only the second time counts.
 - Service hours show when buses leave the first stop. Some lines serve fewer stops at certain times, such as BRT lines overnight: `pattern` links each window to its list of stops. Where June had no hours, they can be up to 1 hour off, or up to 3 hours between 6:00 and 21:00. They are the planned hours, not proof that the buses ran. They tell whether a line is running at a given time, not how long the wait is: on weekdays, 45 lines have planned intervals of over an hour at some point.
