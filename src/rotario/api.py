@@ -3,6 +3,7 @@
 Run with: uv run uvicorn rotario.api:app
 """
 
+from datetime import date
 from typing import Annotated
 
 import geopandas as gpd
@@ -15,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from rotario.compare import rank
+from rotario.days import days_around, describe_day
 from rotario.published import METRIC_CRS, PUBLISHED
 from rotario.search import load_network, search
 
@@ -55,6 +57,8 @@ class Place(BaseModel):
 class Query(BaseModel):
     origin: Place
     destination: Place
+    # The day before and the day after have to exist too.
+    date: Annotated[date, Field(gt=date.min, lt=date.max)]
     time: Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
 
 
@@ -73,8 +77,10 @@ def search_lines(query: Query):
             message = f"{label} fica fora da cidade do Rio de Janeiro."
             raise HTTPException(422, message)
     origin, destination = ((place.lat, place.lon) for place in places.values())
-    answer = search(network, origin, destination, query.time, land)
-    return rank(answer, origin, destination, shares)
+    days = days_around(query.date)
+    answer = search(network, origin, destination, query.time, days, land)
+    day = describe_day(query.date, query.time)
+    return rank(answer, origin, destination, shares) | {"day": day}
 
 
 @app.get("/health")

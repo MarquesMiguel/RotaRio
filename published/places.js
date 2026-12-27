@@ -131,17 +131,28 @@ export async function askPhoton(text) {
 const RIO_CLOCK = new Intl.DateTimeFormat("en-US", {
   timeZone: "America/Sao_Paulo",
   hourCycle: "h23",
-  weekday: "short",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
 });
 
-/** Return the time in Rio, like "23:30", and the name of the day if it is a weekend. */
+/** Return the time and the date in Rio, like "23:30" and "2026-12-26". */
 export function rioNow(date = new Date()) {
   const parts = RIO_CLOCK.formatToParts(date).map(({ type, value }) => [type, value]);
-  const { hour, minute, weekday } = Object.fromEntries(parts);
-  return {
-    time: `${hour}:${minute}`,
-    weekend: { Sat: "sábado", Sun: "domingo" }[weekday] ?? "",
-  };
+  const { year, month, day, hour, minute } = Object.fromEntries(parts);
+  return { time: `${hour}:${minute}`, date: `${year}-${month}-${day}` };
+}
+
+/** Say which hours a search used. `day` comes from the API and `date` is like "27/12/2026". */
+export function describeDay({ hours, holiday, optional, night_of: night }, date) {
+  return [
+    holiday
+      ? `Usando os horários de ${hours}: ${date} é feriado (${holiday}).`
+      : `Usando os horários de ${hours} (${date}).`,
+    night && `Antes das 6h, contam também os ônibus da noite anterior, com horários de ${night}.`,
+    optional && "É ponto facultativo: algumas linhas podem ter outro horário.",
+    hours === "domingo" && "Ruas fechadas para lazer podem desviar algumas linhas.",
+  ].filter(Boolean).join(" ");
 }

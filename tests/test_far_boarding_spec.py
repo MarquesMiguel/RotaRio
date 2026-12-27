@@ -41,6 +41,16 @@ def line(code, *trip, bus=7000, window=DAY):
     return code, [(point, round(i * step)) for i, point in enumerate(trip)], window
 
 
+def by_day(start, end):
+    """Write one window as in line_hours.csv, on weekdays. It may end on the next day."""
+    if end < start:
+        end = f"{int(end[:2]) + 24}{end[2:]}"
+    return ["U", start, end]
+
+
+WEEKDAYS = ("U", "U", "U")  # the day before, the day of the trip and the day after
+
+
 def build(folder, *lines):
     stops, line_stops, line_hours, features = {}, [], [], []
     for code, trip, window in lines:
@@ -49,7 +59,7 @@ def build(folder, *lines):
             stop_id = f"s{point[0]}_{point[1]}"
             stops[point] = [stop_id, f"Stop {point}", *place(point), True]
             line_stops.append([*key, sequence, stop_id, meters])
-        line_hours.append([*key, *window])
+        line_hours.append([*key, *by_day(*window)])
         properties = {
             "code": code,
             "number": code,
@@ -74,7 +84,7 @@ def build(folder, *lines):
             *stops.values(),
         ],
         "line_stops.csv": [[*key, "sequence", "stop_id", "meters"], *line_stops],
-        "line_hours.csv": [[*key, "start", "end"], *line_hours],
+        "line_hours.csv": [[*key, "day", "start", "end"], *line_hours],
     }
     for name, rows in tables.items():
         with (folder / name).open("w", newline="", encoding="utf-8") as file:
@@ -93,7 +103,8 @@ def land_without(west, south, east, north):
 
 def find(folder, *lines, land=None):
     network = build(folder, *lines)
-    return search(network, place((0, 0)), place(DESTINATION), "10:00", land)
+    ends = place((0, 0)), place(DESTINATION)
+    return search(network, *ends, "10:00", WEEKDAYS, land)
 
 
 def names(result):
@@ -141,7 +152,7 @@ COCOTA = "3096O00008C0"
 )
 def test_case_1_fundao_to_cocota_boards_on_the_island_first(city, origin, time):
     network, land = city
-    result = search(network, origin, beside(COCOTA, 95, 95), time, land)
+    result = search(network, origin, beside(COCOTA, 95, 95), time, WEEKDAYS, land)
     assert limits(result) == (None, 2500)
     first, *others = result["lines"]
     assert first["board"]["stop"].startswith("Terminal Aroldo Melodia")

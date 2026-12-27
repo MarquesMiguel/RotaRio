@@ -11,7 +11,7 @@ from pyproj import Transformer
 from shapely import LineString, Point, get_coordinates
 from shapely.ops import substring
 
-from rotario.lines import DAY_MIN, MAX_GAP_MIN, NEAR_M, STEP_M, join, length
+from rotario.lines import DAY_MIN, MAX_GAP_MIN, NEAR_M, STEP_M, join
 from rotario.published import METRIC_CRS
 
 SHORT_WALK_M = 400
@@ -42,7 +42,7 @@ class StopList(NamedTuple):
     x: np.ndarray
     y: np.ndarray
     meters: np.ndarray
-    windows: list  # minutes when buses leave the first stop: (start, end)
+    windows: dict  # kind of day: minutes when buses leave the first stop, (start, end)
     path: LineString
 
 
@@ -59,6 +59,11 @@ class Network(NamedTuple):
     places: dict  # stop id: {"lat", "lon"}
     services_at: dict  # stop id: the services that call there
     points: dict  # stop id: Point, in meters
+
+
+class Moment(NamedTuple):
+    minute: int
+    days: tuple  # the kinds of the day before, the day itself and the day after
 
 
 class Trip(NamedTuple):
@@ -81,6 +86,10 @@ def minutes(clock):
     return int(hour) * 60 + int(minute)
 
 
+def clock(minute):
+    return f"{minute // 60 % 24:02}:{minute % 60:02}"
+
+
 def load_network(folder):
     def read(name):
         return pd.read_csv(folder / name, dtype=str, keep_default_na=False)
@@ -93,19 +102,19 @@ def load_network(folder):
     line_stops = line_stops.merge(stops, on="stop_id", validate="many_to_one")
     line_stops = line_stops.sort_values("sequence")
 
-    windows = defaultdict(list)
-    for *key, start, end in read("line_hours.csv").itertuples(index=False):
-        windows[tuple(key)].append((minutes(start), minutes(end)))
+    windows = defaultdict(lambda: defaultdict(list))
+    for *key, day, start, end in read("line_hours.csv").itertuples(index=False):
+        windows[tuple(key)][day].append((minutes(start), minutes(end)))
 
     in_search = set(line_stops["code"])
     names, paths, unchecked = {}, defaultdict(list), []
     lines = gpd.read_file(folder / "lines.geojson").to_crs(METRIC_CRS)
-    for line in lines[lines["day"] == "U"].itertuples():
+    for line in lines.itertuples():
         name = line_name(line.number, line.type, line.service)
         if line.code in in_search:
             names[line.code, line.direction] = name
             paths[line.code, line.direction].append(line)
-        else:
+        elif line.day == "U":
             unchecked.append((name, line.geometry))
 
     stop_lists = defaultdict(list)
@@ -114,11 +123,15 @@ def load_network(folder):
         columns = [
             group[name].to_numpy() for name in ("stop_id", "name", "x", "y", "meters")
         ]
-        # Some lines have two paths in the same direction, one for each stop list.
+        hours = windows[*key, pattern]
+        # Some lines have other streets, and other stops, on Sundays.
+        day = "D" if set(hours) == {"D"} else "U"
+        options = [path for path in paths[key] if path.day == day] or paths[key]
+        # Others have two paths in the same direction, one for each stop list.
         distance = group["meters"].max()
-        path = min(paths[key], key=lambda path: abs(path.geometry.length - distance))
+        path = min(options, key=lambda path: abs(path.geometry.length - distance))
         stop_lists[key].append(
-            StopList(path.destination, *columns, windows[*key, pattern], path.geometry)
+            StopList(path.destination, *columns, hours, path.geometry)
         )
     services = [Service(names[key], found) for key, found in stop_lists.items()]
     services_at = defaultdict(list)
@@ -206,43 +219,59 @@ def route(path, board, alight, bus_m):
     return np.column_stack([lat, lon]).round(5).tolist()
 
 
+def windows_around(lists, days):
+    """Return the hours of the stop lists in minutes from the start of the day.
+
+    They include the hours of the day before, that can go on past midnight, and of the day
+    after, that can start soon after it.
+    """
+    return join(
+        (start + shift, end + shift)
+        for stops in lists
+        for day, shift in zip(days, (-DAY_MIN, 0, DAY_MIN))
+        for start, end in stops.windows[day]
+    )
+
+
 def window_now(service, stop_ids, now):
     """Return the hours of a service between two stops, or None if it is not running."""
     lists = [other for other in service.stop_lists if calls_at(other, stop_ids)]
-    windows = [window for other in lists for window in other.windows]
-    if len(lists) > 1:
-        windows = join(windows)
+    windows = windows_around(lists, now.days)
     return next((window for window in windows if is_running(window, now)), None)
 
 
 def lists_now(service, now):
     """Return the stop lists running now. Between two joined windows none is: return all."""
-    running = [
-        stops
-        for stops in service.stop_lists
-        if any(is_running(window, now) for window in stops.windows)
-    ]
+    running = [stops for stops in service.stop_lists if runs(stops, now)]
     return running or service.stop_lists
+
+
+def runs(stops, now):
+    return any(is_running(window, now) for window in windows_around([stops], now.days))
 
 
 def is_running(window, now):
     start, end = window
     if start == end:  # a single departure, shown from an hour before
-        return (end - now) % DAY_MIN <= MAX_GAP_MIN
-    return (now - start) % DAY_MIN <= length(window)
+        start -= MAX_GAP_MIN
+    return start <= now.minute <= end
 
 
 def departures(window, now):
     start, end = window
-    all_day = length(window) == DAY_MIN
-    warn = not all_day and start != end
+    warn = start != end
+    near_start = warn and now.minute - start < WARNING_MIN
+    near_end = warn and end - now.minute < WARNING_MIN
+    if end - start >= DAY_MIN:  # joined to another day: show only this one
+        start, end = max(start, 0), min(end, DAY_MIN)
+    all_day = (start, end) == (0, DAY_MIN)
     return {
         "departures": {
-            "start": f"{start // 60:02}:{start % 60:02}",
-            "end": f"{end // 60:02}:{end % 60:02}",
+            "start": clock(start),
+            "end": "24:00" if all_day else clock(end),
         },
-        "near_start": warn and (now - start) % DAY_MIN < WARNING_MIN,
-        "near_end": warn and (end - now) % DAY_MIN < WARNING_MIN,
+        "near_start": near_start,
+        "near_end": near_end,
     }
 
 
@@ -254,8 +283,7 @@ def find(services, origin, destination, now, limit, walk_weight):
         for stops in service.stop_lists:
             trip = best_trip(stops, origin, destination, limit, walk_weight)
             if trip:
-                running = any(is_running(window, now) for window in stops.windows)
-                trips.append((not running, trip, stops))
+                trips.append((not runs(stops, now), trip, stops))
         # The list running now comes first. Between two joined windows none is running.
         for _, trip, stops in sorted(trips, key=lambda option: option[:2]):
             window = window_now(service, trip.stop_ids, now)
@@ -329,12 +357,14 @@ def boarding_places(network, ends, now, land, limit, walk_weight):
     return places
 
 
-def search(network, origin, destination, time, land=None):
+def search(network, origin, destination, time, days, land=None):
     """Return the direct lines between two (lat, lon) points at a time like "10:00".
 
+    `days` are the kinds of the day before the trip, its day and the day after: "U" for
+    weekdays, "S" for Saturdays, "D" for Sundays and holidays.
     `land` is Rio and its neighbors, in meters, used to notice walks across water.
     """
-    now = minutes(time)
+    now = Moment(minutes(time), days)
     ends = [Point(to_meters(lon, lat)) for lat, lon in (origin, destination)]
     origin, destination = ends
     limit = MAX_WALK_M

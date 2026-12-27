@@ -8,6 +8,9 @@ from rotario.api import app
 from rotario.published import PUBLISHED
 from rotario.search import line_name, load_network, search
 
+A_TUESDAY = "2026-12-29"
+WEEKDAYS = ("U", "U", "U")  # the day before, the day of the trip and the day after
+
 
 @pytest.mark.parametrize(
     ("number", "type", "service", "expected"),
@@ -28,13 +31,22 @@ def test_lines_have_the_same_names_as_on_the_map(number, type, service, expected
 @pytest.mark.parametrize("time", ["24:00", "9:00", "10:60", "agora", None])
 def test_invalid_time_is_refused(time):
     point = {"lat": -22.92452, "lon": -43.23257}
-    body = {"origin": point, "destination": point, "time": time}
+    body = {"origin": point, "destination": point}
+    body |= {"date": A_TUESDAY, "time": time}
+    assert TestClient(app).post("/search", json=body).status_code == 422
+
+
+@pytest.mark.parametrize("date", ["2026-02-30", "0001-01-01", "9999-12-31", None])
+def test_invalid_date_is_refused(date):
+    point = {"lat": -22.92452, "lon": -43.23257}
+    body = {"origin": point, "destination": point, "date": date, "time": "10:00"}
     assert TestClient(app).post("/search", json=body).status_code == 422
 
 
 def test_invalid_coordinate_is_refused_without_repeating_the_location():
     body = """{"origin": {"lat": NaN, "lon": -43.23257},
-               "destination": {"lat": 122.90741, "lon": -43.17834}, "time": "10:00"}"""
+               "destination": {"lat": 122.90741, "lon": -43.17834},
+               "date": "2026-12-29", "time": "10:00"}"""
     response = TestClient(app).post("/search", content=body)
     assert response.status_code == 422
     assert "122.90741" not in response.text
@@ -53,7 +65,8 @@ def test_headsign_belongs_to_the_stop_list_running_now(time, destination):
         tuple(stops.loc[[name]].iloc[0])
         for name in ("Madureira - Manaceia", "Praça do Carmo")
     )
-    lines = search(load_network(PUBLISHED), madureira, praca_do_carmo, time)["lines"]
+    network = load_network(PUBLISHED)
+    lines = search(network, madureira, praca_do_carmo, time, WEEKDAYS)["lines"]
     assert {item["name"]: item["destination"] for item in lines}[
         "42 · BRT"
     ] == destination
@@ -66,6 +79,7 @@ def test_far_boarding_stays_on_the_same_side_of_the_water(time):
     body = {
         "origin": {"lat": -22.85625, "lon": -43.23286},
         "destination": {"lat": -22.80373, "lon": -43.1804},
+        "date": A_TUESDAY,
         "time": time,
     }
     result = TestClient(app).post("/search", json=body).json()
@@ -83,6 +97,7 @@ def test_walk_through_a_neighboring_city_is_not_across_water():
     body = {
         "origin": {"lat": -22.84744, "lon": -43.44996},
         "destination": {"lat": -22.884, "lon": -43.26886},
+        "date": A_TUESDAY,
         "time": "10:00",
     }
     lines = TestClient(app).post("/search", json=body).json()["lines"]
@@ -94,7 +109,7 @@ def test_a_chosen_place_does_not_send_people_to_another_place():
     # From Tijuca to Centro, "Saens Peña Medical Center" is near two places. The person
     # who chooses the second one wants to avoid the first, so the point has to be used.
     origin, destination = (-22.92452, -43.23257), (-22.90741, -43.17834)
-    result = search(load_network(PUBLISHED), origin, destination, "10:00")
+    result = search(load_network(PUBLISHED), origin, destination, "10:00", WEEKDAYS)
     found = result["boarding_places"]
     assert len(found) == 5
     for place in found:
@@ -109,7 +124,7 @@ def test_boarding_option_has_the_headsign_running_now():
     # Same line and source as above: at night BRT 42 goes to Terminal Aroldo Melodia. The
     # origin is over 1 km away from any line that helps at this time.
     origin, destination = (-22.86738, -43.32189), (-22.83944, -43.23782)
-    result = search(load_network(PUBLISHED), origin, destination, "00:30")
+    result = search(load_network(PUBLISHED), origin, destination, "00:30", WEEKDAYS)
     assert result["boarding_radius_m"] == 2500
     signs = [x["destination"] for x in result["lines"] if x["name"] == "42 · BRT"]
     assert set(signs) == {"Terminal Aroldo Melodia"}
@@ -127,6 +142,7 @@ def test_answer_has_bands_but_no_exposure_values():
     body = {
         "origin": {"lat": -22.92452, "lon": -43.23257},
         "destination": {"lat": -22.90741, "lon": -43.17834},
+        "date": A_TUESDAY,
         "time": "10:00",
     }
     answer = TestClient(app).post("/search", json=body).json()

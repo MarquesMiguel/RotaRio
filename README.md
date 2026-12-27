@@ -9,7 +9,7 @@ Rewrite of Rota Rio, originally a group project. Safer public transit routes in 
 uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
 ```
 
-Then go to <http://127.0.0.1:8001>. In "Trajeto", the origin is an address, the current location (if the person allows it) or a point on the map; the destination is an address or a point on the map. In "Linhas", type a line number or tap a street. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
+Then go to <http://127.0.0.1:8001>. In "Trajeto", the day and time start as now, in Rio, and the day can be up to 30 days ahead: the page says which hours it uses. The origin is an address, the current location (if the person allows it) or a point on the map; the destination is an address or a point on the map. In "Linhas", type a line number or tap a street. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
 
 After a search, the map shows every line found, each only from where the person gets on to where they get off. The line with the lowest [recorded exposure](#recorded-exposure-of-a-trip) stands out: it is green, with a wider border and the label "Menor exposição registrada" on the map, and it comes first in the list, already chosen, with a green frame. The shortest trip comes second, in a fainter yellow. The others follow by band, and each line says its own. A box in the corner of the map names the line with the lowest recorded exposure and the shortest trip, with their colors, or says that the exposure of all the lines is alike. When they are all alike, or there is nothing to compare, the page says so. A circle of 1 km around the origin has up to 5 other places to get on. Choosing one, on the map or in the "Embarque" box, shows only the lines that stop near it, with the walk and the trip from there, compared only with each other. When no line is within 1 km, the map shows a circle of 2.5 km around the origin with up to 5 places to get on, to choose from, compared in the same way and with a warning that the walk is long. When there is only one option, or no comparison, the box says so. The others are thinner and fainter. Choosing a line brings its trip to the front and shows the rest of its path faintly. Green does not mean that a trip is safe: it only marks the lowest recorded exposure of that list. When the exposure of all the lines is alike, none is green, and the shortest trip is the one that stands out. The other colors only tell the lines apart. They repeat when there are many lines, and lines on the same street cover each other.
 
@@ -40,12 +40,12 @@ Known limits:
 - Estimated positions can be far off: for Avenida Brasil, 4365, in Manguinhos, the service also gives a point in Realengo, about 20 km away.
 - Photon's public server is meant for [occasional use](https://github.com/komoot/photon), with no guarantee of availability.
 - On a phone, the browser only gives the location to a page served over HTTPS, so a local copy opened from a phone cannot use it.
-- The page knows weekends, but not holidays.
+- The list of holidays in `src/rotario/days.py` ends in 2027. Rio had not published its 2027 calendar when it was made, so the dates are those of the holidays that have Sunday service in the June GTFS, moved to 2027. Days declared later, such as an optional holiday, have to be added by hand.
 - Four pairs of codes have the same name in words, such as SPA483 and SPB483 ("483 · Parcial"). The map shows each pair as one line with all its paths, so 501 codes become 497 names.
 
 ## Direct line search
 
-An API (FastAPI), used by the "Trajeto" tab, that takes two points and a time on a typical weekday and returns the bus lines that go directly from one to the other. To run it:
+An API (FastAPI), used by the "Trajeto" tab, that takes two points, a date and a time and returns the bus lines that go directly from one to the other. To run it:
 
 ```bash
 uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
@@ -54,7 +54,7 @@ uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
 In another terminal, ask for the lines from Praça Saens Peña, in Tijuca, to Largo da Carioca, in Centro:
 
 ```bash
-curl http://127.0.0.1:8001/search --json '{"origin": {"lat": -22.92452, "lon": -43.23257}, "destination": {"lat": -22.90741, "lon": -43.17834}, "time": "10:00"}'
+curl http://127.0.0.1:8001/search --json '{"origin": {"lat": -22.92452, "lon": -43.23257}, "destination": {"lat": -22.90741, "lon": -43.17834}, "date": "2026-12-29", "time": "10:00"}'
 ```
 
 How it chooses:
@@ -67,6 +67,8 @@ How it chooses:
 | No line within 1 km | `walk_limit_m` is `null`, and `lines` has up to 5 places to get on instead, up to 2.5 km from the origin (`boarding_radius_m`), of lines that stop up to 2.5 km from the destination. They are more than 400 m apart, and each has the line with the shortest walk. Recorded exposure is compared between these places when there are two or more. The ones with a walk across water are left out of it. `also` names the other lines between the same two stops |
 | Walks across water | A place whose straight walk goes more than 20 m outside Rio and the neighboring cities comes after the others, with `crosses_water` set to `true` |
 | Nothing within 2.5 km either | The one line with the shortest walk, however long it is, with `boarding_radius_m` set to `null` |
+| Day | Weekday, Saturday or Sunday. Holidays have the hours of a Sunday, as in the GTFS. Optional holidays ("ponto facultativo") have the hours of a weekday, and `day` in the response says so: SMTR has a separate table for them, but whether it is used on those days was not confirmed |
+| After midnight | The buses of the night before count too: on a Sunday at 0:30, the search uses the end of Saturday's service and the start of Sunday's |
 | Time | The time must be within the hours when buses leave the first stop. The response has these hours, and says when the time is in their first or last hour. When a line serves fewer stops at certain times, the hours are those of the two stops chosen |
 | Isolated departures (899, 899 · Variante, 766 · Parcial) | Shown from one hour before |
 | Where to get on and off | The pair of stops with the smallest 4 × meters on foot + meters by bus. In the June data, buses average 20 km/h, about 4 times walking speed |
@@ -75,7 +77,7 @@ How it chooses:
 | Order | By `band` of [recorded exposure](#recorded-exposure-of-a-trip), from 1 (lowest) to 3, and then by the same sum, smallest first. `lowest` marks the line with the lowest recorded exposure, and `shortest` the one with the smallest sum. The values themselves are not in the response. The page then moves the shortest trip to the second place. With no line within 1 km, the shortest walk comes first inside each band, `shortest` marks the smallest sum among the places shown, and `band` is `null` for places across water or when there are fewer than two to compare |
 | Lines outside the search | Listed in `unchecked_lines` when their current path passes up to 1 km from both points. Their stops, direction and hours were not checked |
 
-At 10:00 this returns 16 lines, starting with 415, 217 and 422, in band 1. Line 229 comes next: it is the shortest trip, but is in band 2. Only these four have stops up to 400 m away at both ends. The list is empty when no line helps, such as when walking straight there is shorter than walking to and from the stops.
+On a weekday at 10:00 this returns 16 lines, starting with 415, 217 and 422, in band 1. Line 229 comes next: it is the shortest trip, but is in band 2. Only these four have stops up to 400 m away at both ends. The list is empty when no line helps, such as when walking straight there is shorter than walking to and from the stops.
 
 The location goes in the body of the request, not in the address, and is not stored or logged.
 
@@ -88,7 +90,8 @@ Known limits:
 - Circular lines end at their last stop: a trip that continues into the next lap is not found.
 - Points outside the city are refused, even close to a stop in Rio. The official outline ends at the shore, so a pier such as Marina da Glória can count as outside.
 - With nothing within 2.5 km, the walk can be many kilometers: 10.5 km from Terminal Alvorada to Ilha do Governador.
-- It does not cover transfers, waiting time, weekends or holidays.
+- It does not cover transfers or waiting time.
+- Detours for closed streets are not known. The December plan lists 25 lines of the search with a detour for leisure areas, and others for street markets and events such as New Year's Eve, without saying on which days. The page only warns about the leisure areas, on Sundays and holidays.
 - On a computer, the API uses about 190 MB of memory, or about 290 MB at most with 40 searches at the same time. One search takes under 0.2 seconds. When the same computer is limited to 10% of a processor, the share of the free server, 14 searches took 0.95 seconds (median), and the slowest took 3 seconds, with about 0.4 to 1.2 seconds for the recorded exposure in the two examples measured. On the server, one search took 0.8 seconds before the exposure was added. Its memory use was not recorded.
 
 ## Publishing
@@ -128,7 +131,7 @@ uv run python -m rotario.risk  # needs the shootings, see below
 | Neighborhood boundaries | [Prefeitura da Cidade do Rio de Janeiro (IPP/Data.Rio)](https://www.arcgis.com/home/item.html?id=dc94b29fc3594a5bb4d297bee0c9a3f2) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outlines simplified |
 | Bus paths (`lines.geojson`) | [SMTR, bus itineraries](https://www.arcgis.com/home/item.html?id=1bf2032a693746a68b70c2a3b2544859) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outlines simplified; service type and status added |
 | Bus stops (`stops.csv`) | [SMTR, bus stops](https://www.arcgis.com/home/item.html?id=fd07613c9a1c45299389c0f7cff8e2a0) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Only stops in `line_stops.csv`; the ones missing from this layer come from the GTFS |
-| Stop order and distances, service hours and change report (`line_stops.csv`, `line_hours.csv`, `divergence.csv`) | [SMTR, GTFS](https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Weekdays only; compared with the bus paths; hours corrected with the plans below |
+| Stop order and distances, service hours and change report (`line_stops.csv`, `line_hours.csv`, `divergence.csv`) | [SMTR, GTFS](https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Compared with the bus paths; hours corrected with the plans below |
 | Departures by time of day (used in `line_hours.csv`) | [SMTR, operating plans](https://transportes.prefeitura.rio/linhas-de-onibus/) | None stated in the plans | Only the corrected hours are published, not the plans |
 | Recorded exposure (`exposure.csv`) | [Instituto Fogo Cruzado](https://fogocruzado.org.br/), through its [API](https://api.fogocruzado.org.br/docs) | Free to use, citing the source ([terms](https://api.fogocruzado.org.br/sign-up)) | Added up by hexagon and rounded, with no counts, dates or places of the records |
 
@@ -341,8 +344,17 @@ The June GTFS has the hours to the minute, but some changed. SMTR's operating pl
 | Departures, and June also had hours in it | The minutes from June |
 | Departures, but June had no hours in it | The whole band |
 
-Gaps of up to 60 minutes are joined. This changed the hours of 161 of the 383 lines of the search that are in the plans by an hour or more. For example, 302 now runs until 1:00 instead of 21:49, and 634 no longer runs overnight.
+Gaps of up to 60 minutes are joined. On weekdays, this changed the hours of 161 of the 383 lines of the search that are in the plans by an hour or more. For example, 302 now runs until 1:00 instead of 21:49, and 634 no longer runs overnight.
 
+The hours are kept apart for weekdays (`U`), Saturdays (`S`) and Sundays (`D`):
+
+| | Weekday | Saturday | Sunday |
+|---|---|---|---|
+| Lines of the search with service | 443 | 380 | 349 |
+
+- The plan of 2026-12-18 has four tables for each group of companies, without titles. Their order was confirmed in two ways: the plan of 2026-08-30 has the same tables with titles (weekday, Saturday, Sunday, optional holiday), and in all four groups the departures of each of the first three are closest to those of that day in the June GTFS. Four other tables, for 472, 474, SV474, 483 and SV483, have no title and are not used.
+- As in the GTFS, a day of service can end after midnight, and its hours go on past 24:00: 25:00 is 1:00 of the next day. The bands of the plan before 6:00 can be the start or the end of the day. June decides, except that after a gap in the night the day has started; where June had no hours, they are the start when there are buses in every band from there to the morning, and the end otherwise.
+- 2335 and 2338 take other streets, with other stops, on Sundays. LECD126 only runs on weekends and is not in the search.
 - 60 lines of the search are never in these plans and keep the June hours: BRT, executive lines, 67 and 68.
 - 635, 663, SP485 and SP635 were in the plan of 2026-12-05 but not in this one, so they are out of the search. They all serve Fundão, so they may only be suspended for the university holidays. No source was found for this.
 - To use a newer plan, change `PLANS` in `src/rotario/lines.py` and rebuild the data. If the format of the plan changes, the rebuild stops with an error.
@@ -354,4 +366,4 @@ Known limits:
 - Some "new" lines may be old ones under another code, such as 498 and LECD152. Only matches found in SMTR's data or in a cited source are used.
 - Stops created after June are not in the search. This includes the ones on the new parts of the 24 changed lines: 807 and 809 now go farther than their last June stop, 809 by about 4 km. Three stops missing from the current layer were kept because the bus still passes by them (`in_current_layer` is `False`).
 - Distances in `line_stops.csv` (`meters`) are counted from the first stop. They are the planned ones from June or, for the 24 changed lines, measured on the current path. In 208 stop lists of unchanged lines, this measure was typically 37 m off the planned distance, and at most 572 m. Line 809 passes the stop Aterrado do Leme twice, 2.6 km apart, and only the second time counts.
-- Service hours are for weekdays and show when buses leave the first stop. Some lines serve fewer stops at certain times, such as BRT lines overnight: `pattern` links each window to its list of stops. Where June had no hours, they can be up to 1 hour off, or up to 3 hours between 6:00 and 21:00. They are the planned hours, not proof that the buses ran. They tell whether a line is running at a given time, not how long the wait is: 45 lines have planned intervals of over an hour at some point.
+- Service hours show when buses leave the first stop. Some lines serve fewer stops at certain times, such as BRT lines overnight: `pattern` links each window to its list of stops. Where June had no hours, they can be up to 1 hour off, or up to 3 hours between 6:00 and 21:00. They are the planned hours, not proof that the buses ran. They tell whether a line is running at a given time, not how long the wait is: on weekdays, 45 lines have planned intervals of over an hour at some point.
