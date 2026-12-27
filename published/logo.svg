@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="4 4 56 56" fill="none" stroke="#ffd700" stroke-linecap="round">
+  <path d="M7 54Q13.250 49 19.500 54T32 54T44.500 54T57 54" stroke="#1ccfc4" stroke-width="4.600"/>
+  <path d="M10 40C15.500 40 14 28.500 21 28C27 27.500 27 34.500 31 34.500C36.500 34.500 33 10 43 10C53 10 49.500 40 54 40" stroke-width="6"/>
+  <circle cx="10" cy="40" r="4.800" fill="#fff" stroke-width="3.400"/>
+  <circle cx="54" cy="40" r="4.800" fill="#fff" stroke-width="3.400"/>
+</svg>

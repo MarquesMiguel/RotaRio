@@ -220,6 +220,22 @@ def route(path, board, alight, bus_m):
     return np.column_stack([lat, lon]).round(5).tolist()
 
 
+def middle_stops(stops, trip):
+    """Return the stops where the bus calls during a trip, without its two ends."""
+    boards, alights = (np.flatnonzero(stops.ids == stop) for stop in trip.stop_ids)
+    # A list can have the same stop twice: the distance by bus tells which one it is.
+    board, alight = next(
+        (board, alight)
+        for board in boards
+        for alight in alights
+        if board < alight and stops.meters[alight] - stops.meters[board] == trip.bus_m
+    )
+    return [
+        {"stop": stops.names[i], "bus_m": int(stops.meters[i] - stops.meters[board])}
+        for i in range(board + 1, alight)
+    ]
+
+
 def windows_around(lists, days):
     """Return the hours of the stop lists in minutes from the start of the day.
 
@@ -415,6 +431,7 @@ def search(network, origin, destination, time, days, land=None):
             "alight_at": network.places[alight],
             "route": route(stops.path, *path_ends, trip.bus_m),
             "bus_m": int(trip.bus_m),
+            "middle_stops": middle_stops(stops, trip),
             "crosses_water": check_water and bool(has_water(trip)),
             "also": also(trip, name) if radius else [],
         }

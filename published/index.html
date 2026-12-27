@@ -2,58 +2,134 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <title>RotaRio · Linhas de ônibus do Rio</title>
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#003399">
 <meta name="description" content="Linhas de ônibus diretas entre dois pontos da cidade do Rio de Janeiro e mapa das linhas regulares, BRT e executivas.">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="font/outfit.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
   integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
 <link rel="stylesheet" href="page.css">
 </head>
-<body>
-<main id="panel" class="trip">
-  <h1>RotaRio · Linhas de ônibus do Rio</h1>
-  <p class="note">Versão de teste. Confirme a linha e o horário antes de sair.</p>
+<body class="trip quiet">
+<header id="top">
+  <div id="brand">
+    <button id="menu" type="button" aria-label="Menu" aria-haspopup="dialog" data-dialog="menu-list"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.500H20M4 12H20M4 17.500H20"/></svg></button>
+    <h1><img src="logo.svg" alt="" width="38" height="38"><span>Rota<b>Rio</b></span></h1>
+  </div>
   <div id="tabs" role="group" aria-label="Tipo de busca">
     <button id="show-trip" type="button" aria-pressed="true">Trajeto</button>
     <button id="show-lines" type="button" aria-pressed="false">Linhas</button>
   </div>
-  <form id="trip">
-    <label><span>Origem</span>
-      <input id="origin" autocomplete="off" placeholder="Ex.: Maracanã">
+  <div id="asked" hidden>
+    <p id="asked-places"><span id="asked-from"></span><span id="asked-to"></span></p>
+    <p id="asked-when"></p>
+    <button id="change" type="button">Alterar</button>
+  </div>
+</header>
+<div id="drawer">
+  <button id="handle" type="button" aria-label="Painel" aria-expanded="true" aria-controls="search panel diagram"></button>
+  <section id="search" aria-label="Busca">
+    <form id="trip">
+      <h2>Ônibus direto entre dois pontos do Rio</h2>
+      <p id="guide"><span id="hint" aria-live="polite"></span> <button id="raise" type="button">Abrir busca</button></p>
+      <label>Origem
+        <input id="origin" autocomplete="off" placeholder="Ex.: Maracanã">
+      </label>
+      <button id="locate" type="button">Usar minha localização</button>
+      <label>Destino
+        <input id="destination" autocomplete="off" placeholder="Ex.: Avenida Rio Branco, 156">
+      </label>
+      <p id="now"><span id="now-text"></span> · <button id="edit-when" type="button" aria-expanded="false" aria-controls="when">Mudar</button></p>
+      <div id="when">
+        <label>Dia <input id="date" type="date"></label>
+        <label>Horário <input id="time" type="time"></label>
+      </div>
+      <button id="go" class="main" disabled>Buscar linhas</button>
+    </form>
+    <label id="by-number" hidden>Número da linha
+      <input id="number" type="search" inputmode="numeric" autocomplete="off" placeholder="Ex.: 355" disabled>
     </label>
-    <button id="locate" type="button">Usar minha localização</button>
-    <label><span>Destino</span>
-      <input id="destination" autocomplete="off" placeholder="Ex.: Avenida Rio Branco, 156">
-    </label>
-    <p class="note">O texto digitado pode ser enviado ao buscador da prefeitura. Se a página achar um bairro ou uma parada com esse nome, ele só é enviado se você pedir. O RotaRio não guarda sua localização.</p>
-    <div id="send">
-      <label><span>Dia</span> <input id="date" type="date"></label>
-      <label><span>Horário</span> <input id="time" type="time"></label>
-      <button id="go" disabled>Buscar linhas</button>
+  </section>
+  <main id="panel">
+    <div id="heading">
+      <p id="status" role="status"></p>
+      <button id="how" type="button" data-dialog="about-order" hidden>Como ordenamos</button>
     </div>
-  </form>
-  <label id="by-number" hidden>Número da linha
-    <input id="number" type="search" inputmode="numeric" autocomplete="off" placeholder="Ex.: 355" disabled>
-  </label>
-  <p id="status" role="status">Carregando as linhas…</p>
-  <p id="day" class="note"></p>
-  <p id="legend"></p>
-  <label id="by-place" hidden>Embarque <select id="place"></select></label>
-  <button id="all" type="button" hidden>Ver todas as linhas</button>
-  <ul id="list"></ul>
-  <p id="extra"></p>
-  <p id="credits"></p>
-</main>
-<div id="view">
-  <aside id="notice" aria-label="Sobre a exposição registrada">
-    <p>A exposição registrada considera os tiroteios registrados, não todos os que ocorreram. Ela não indica se um trajeto é seguro nem prevê o que vai acontecer. Este site não é oficial e não tem vínculo com o Fogo Cruzado ou a Prefeitura.</p>
-  </aside>
-  <div id="map" role="region" aria-label="Mapa das linhas de ônibus"></div>
+    <svg id="loading" viewBox="0 0 250 30" width="250" height="30" aria-hidden="true" hidden>
+      <path d="M12 15H238"/><circle cx="12" cy="15" r="8"/><circle cx="238" cy="15" r="8"/>
+      <circle class="bus" cx="12" cy="15" r="9"/>
+    </svg>
+    <button id="again" class="main" type="button" hidden>Buscar linhas</button>
+    <p id="day" class="note"></p>
+    <p class="note short-notice">Site não oficial. Exposição registrada não indica segurança. <button type="button" data-dialog="about-exposure">Ler o aviso</button></p>
+    <p id="legend"></p>
+    <button id="elsewhere" type="button" hidden><svg class="bus-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M7.500 3.500H16.500Q19.500 3.500 19.500 6.500V14.500Q19.500 17.500 16.500 17.500H7.500Q4.500 17.500 4.500 14.500V6.500Q4.500 3.500 7.500 3.500M4.500 11.500H19.500M8 17.500V20.500M16 17.500V20.500M8 14.500H8.010M16 14.500H16.010"/></svg>Embarcar em outro lugar</button>
+    <button id="all" type="button" hidden>Ver todas as linhas</button>
+    <ul id="list"></ul>
+    <button id="back" type="button" hidden>Voltar às linhas</button>
+    <p id="extra" class="note"></p>
+  </main>
+  <section id="diagram" aria-label="Trajeto da linha" tabindex="-1" hidden></section>
+  <nav id="others" aria-label="Outras linhas"></nav>
+  <aside id="notice" class="short-notice" aria-label="Sobre a exposição registrada">Site não oficial. Exposição registrada não indica segurança. <button type="button" data-dialog="about-exposure">Ler o aviso</button></aside>
 </div>
+<div id="map" role="region" aria-label="Mapa das linhas de ônibus"></div>
+
+<dialog id="menu-list" aria-label="Menu">
+  <button type="button" data-dialog="about-exposure">Sobre a exposição registrada</button>
+  <button type="button" data-dialog="about-sources">Fontes e datas</button>
+  <button type="button" data-dialog="about-privacy">Privacidade</button>
+  <button type="button" data-dialog="about-project">Sobre o projeto</button>
+  <button type="button" data-dialog="about-credits">Créditos</button>
+  <p class="note">Versão de teste. Confirme a linha e o horário antes de sair.</p>
+</dialog>
+<dialog id="about-exposure" aria-labelledby="title-exposure">
+  <h2 id="title-exposure" tabindex="-1" autofocus>Sobre a exposição registrada</h2>
+  <p>A exposição registrada considera os tiroteios registrados, não todos os que ocorreram. Ela não indica se um trajeto é seguro nem prevê o que vai acontecer.</p>
+  <p>Este site não é oficial e não tem vínculo com o Fogo Cruzado ou a Prefeitura.</p>
+  <button type="button" class="close">Fechar</button>
+</dialog>
+<dialog id="about-order" aria-labelledby="title-order">
+  <h2 id="title-order" tabindex="-1" autofocus>Como ordenamos</h2>
+  <p id="order"></p>
+  <button type="button" class="close">Fechar</button>
+</dialog>
+<dialog id="about-stops" aria-labelledby="title-stops">
+  <h2 id="title-stops" tabindex="-1" autofocus></h2>
+  <ol id="stops"></ol>
+  <button type="button" class="close">Fechar</button>
+</dialog>
+<dialog id="about-sources" aria-labelledby="title-sources">
+  <h2 id="title-sources" tabindex="-1" autofocus>Fontes e datas</h2>
+  <div id="credits"></div>
+  <button type="button" class="close">Fechar</button>
+</dialog>
+<dialog id="about-privacy" aria-labelledby="title-privacy">
+  <h2 id="title-privacy" tabindex="-1" autofocus>Privacidade</h2>
+  <p>O RotaRio não guarda sua localização, nem os lugares que você busca. Para achar as linhas, as coordenadas vão no corpo do pedido, e não no endereço da página, que costuma ficar registrado.</p>
+  <p>O texto digitado é procurado primeiro nos nomes que já estão nesta página. Se nada for achado, se for uma rua com número ou se você pedir, ele é enviado ao buscador de endereços da prefeitura. Só com o seu toque ele vai também ao Photon.</p>
+  <p>Como em qualquer site, os serviços que entregam a página, a API e o mapa (Render, unpkg e OpenStreetMap) recebem o seu endereço IP.</p>
+  <button type="button" class="close">Fechar</button>
+</dialog>
+<dialog id="about-project" aria-labelledby="title-project">
+  <h2 id="title-project" tabindex="-1" autofocus>Sobre o projeto</h2>
+  <p>O RotaRio mostra linhas de ônibus diretas entre dois pontos do Rio e compara a exposição registrada a tiroteios nos trajetos.</p>
+  <p>Ele reescreve o <a href="https://github.com/tchelonsius/RotaRio">Rota Rio</a>, projeto feito em grupo em um hackathon. As cores vêm daquela versão; o código e o método são novos.</p>
+  <p>É um projeto independente: não é oficial e não tem vínculo com o Fogo Cruzado, a Prefeitura ou as empresas de ônibus.</p>
+  <button type="button" class="close">Fechar</button>
+</dialog>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
   integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<dialog id="about-credits" aria-labelledby="title-credits">
+  <h2 id="title-credits" tabindex="-1" autofocus>Créditos</h2>
+  <p>A primeira versão do RotaRio foi feita em grupo, em um hackathon, por MarquesMiguel, Nicolas Brayan, Lucas Mesquita e Marcelo Rieke Borges, colegas da UFRJ.</p>
+  <p><a href="https://github.com/tchelonsius/RotaRio">Ver o repositório original</a>.</p>
+  <button type="button" class="close">Fechar</button>
+</dialog>
 <script type="module" src="page.js"></script>
 </body>
 </html>

@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { bandText, explain, highlights, highlightsFirst } from "../published/exposure.js";
+import { bandText, explain, groupsOf, highlights, highlightsFirst } from "../published/exposure.js";
 
 const LIMIT = 1000;
 const line = (band, lowest = false) => ({ band, lowest });
@@ -97,4 +97,32 @@ test("the lowest exposure comes first and the shortest trip second", () => {
     explain([a, c, b], LIMIT),
     "Primeiro, a de menor exposição registrada; depois, a de menor percurso. As outras seguem por faixa de exposição, contando a caminhada. As faixas só comparam as linhas desta lista.",
   );
+});
+
+test("the list has the highlights first and then a group for each band", () => {
+  const named = (name, band, lowest, shortest) => ({ name, band, lowest, shortest });
+  const groups = (...lines) =>
+    groupsOf(lines).map(({ title, lines }) => `${title}|${lines.map(({ name }) => name).join(" ")}`);
+  const [none, a, b, c] = [
+    named("917", null, false, false), named("415", 1, true, false),
+    named("217", 1, false, false), named("229", 2, false, true),
+  ];
+  assert.deepEqual(groups(a, b, c, named("422", 3, false, false), none), [
+    "|415 229",
+    "Exposição registrada: a menor desta lista, ou parecida|217",
+    "Exposição registrada: mais de 2 vezes a menor desta lista|422",
+    "Exposição registrada não calculada|917",
+  ]);
+  // Tied, or without a comparison: no line has the lowest one.
+  assert.deepEqual(groups(named("639", 1, false, true), b), [
+    "Exposição registrada: parecida em todas|639 217",
+  ]);
+  assert.deepEqual(groups(named("639", 1, false, true), b, none), [
+    "Exposição registrada: parecida nas que foram comparadas|639 217",
+    "Exposição registrada não calculada|917",
+  ]);
+  assert.deepEqual(groups(none, named("926", null, false, false)), [
+    "Exposição registrada: sem comparação|917 926",
+  ]);
+  assert.deepEqual(groups(), []);
 });
