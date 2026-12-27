@@ -57,3 +57,10 @@ def test_headsign_belongs_to_the_stop_list_running_now(time, destination):
     assert {item["name"]: item["destination"] for item in lines}[
         "42 · BRT"
     ] == destination
+
+
+def test_health_answers_without_data():
+    # The page calls it on opening, to wake the API up.
+    response = TestClient(app).get("/health")
+    assert response.status_code == 200
+    assert response.json() is None
