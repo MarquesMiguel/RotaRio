@@ -21,6 +21,12 @@ SITE = "http://rotario.test/"
 )
 ORIGIN = {"text": "Rua Conde de Bonfim, 100", "lat": -22.925312, "lon": -43.232512}
 DESTINATION = {"text": "Avenida Rio Branco, 156", "lat": -22.906812, "lon": -43.177012}
+# The real answer of the city's service on 2026-12-27: the same street in two places.
+AVENIDA = {"text": "Avenida Maracanã", "type": "StreetName"}
+STREETS = [
+    AVENIDA | {"area": "Maracanã", "lat": -22.91785, "lon": -43.23142},
+    AVENIDA | {"area": "Tijuca", "lat": -22.93360, "lon": -43.24315},
+]
 
 
 def path(number, destination, points):
@@ -147,16 +153,27 @@ class Site:
 
     def find_address(self, request):
         [text] = parse_qs(request.post_data)["SingleLine"]
-        [place] = [p for p in (ORIGIN, DESTINATION) if p["text"] == text]
-        attributes = {"Addr_type": "PointAddress", "StAddr": text, "Nbrhd": "Bairro"}
-        location = {"x": place["lon"], "y": place["lat"]}
-        return {"candidates": [{"attributes": attributes, "location": location}]}
+        candidates = []
+        for place in (ORIGIN, DESTINATION, *STREETS):
+            if place["text"] == text:
+                attributes = {"Addr_type": place.get("type", "PointAddress")}
+                attributes |= {"StAddr": text, "Nbrhd": place.get("area", "Bairro")}
+                location = {"x": place["lon"], "y": place["lat"]}
+                candidates.append({"attributes": attributes, "location": location})
+        return {"candidates": candidates}
 
-    def search(self):
+    def search(self, origin=ORIGIN["text"]):
         self.page.goto(SITE, wait_until="domcontentloaded")
-        self.page.get_by_label("Origem").fill(ORIGIN["text"])
+        self.page.get_by_label("Origem").fill(origin)
         self.page.get_by_label("Destino").fill(DESTINATION["text"])
         self.page.get_by_role("button", name="Buscar linhas").click()
+
+    def sent(self, text):
+        """The requests with this text, in the address or in the body."""
+        contents = [
+            (r, unquote_plus(r.url + (r.post_data or ""))) for r in self.requests
+        ]
+        return [request for request, content in contents if text in content]
 
     @property
     def items(self):
@@ -273,3 +290,52 @@ def test_search_works_without_the_paths_of_the_lines(site):
     expect(site.status).to_have_text(
         "Não foi possível carregar o mapa das linhas. Recarregue a página."
     )
+
+
+def test_street_without_a_number_goes_to_the_address_service(site):
+    site.search(origin="Avenida Maracanã")
+
+    expect(site.items).to_have_count(2)
+    expect(site.items.nth(0)).to_contain_text("Maracanã")
+    expect(site.items.nth(1)).to_contain_text("Tijuca")
+    assert len(site.sent("Avenida Maracanã")) == 1
+
+
+def test_the_only_place_with_a_name_is_confirmed_before_the_search(site):
+    site.search(origin="uerj")
+
+    expect(site.items).to_have_count(2)  # the stop and the search for an address
+    expect(site.items.first).to_contain_text("Maracanã")
+    assert not [r for r in site.requests if r.url == f"{SITE}search"]
+    site.items.first.click()
+
+    expect(site.items.first).to_contain_text("Menor exposição registrada")
+
+
+def test_name_not_found_goes_to_the_address_service(site):
+    site.search(origin="xyzabc")
+
+    expect(site.items).to_have_count(1)
+    expect(site.items.first).to_contain_text("Procurar no Photon")
+    assert len(site.sent("xyzabc")) == 1
+
+
+def test_very_short_text_asks_for_more_letters(site):
+    site.search(origin="ma")
+
+    expect(site.status).to_contain_text("pelo menos 3 letras")
+    expect(site.items).to_have_count(0)
+    assert not [r for r in site.requests if "findAddressCandidates" in r.url]
+
+
+def test_text_of_a_name_found_leaves_the_browser_only_if_asked(site):
+    site.search(origin="Madureira")
+
+    expect(site.items.first).to_contain_text("Ponto aproximado do bairro")
+    expect(site.items.last).to_contain_text("Procurar como endereço")
+    assert not site.sent("Madureira")
+    site.items.last.click()
+
+    expect(site.items.first).to_contain_text("Procurar no Photon")
+    [request] = site.sent("Madureira")
+    assert "findAddressCandidates" in request.url

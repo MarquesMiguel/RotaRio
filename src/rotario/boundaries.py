@@ -1,4 +1,6 @@
-"""Download Rio's official boundaries and publish light versions.
+"""Download Rio's official boundaries and save light versions.
+
+The source gives no date for its data: its page only has the date of its description.
 
 Run with: uv run python -m rotario.boundaries
 """
@@ -7,7 +9,7 @@ from urllib.request import urlopen
 
 import geopandas as gpd
 
-from rotario.published import METRIC_CRS, PUBLISHED, RAW, save_sources, source
+from rotario.published import METRIC_CRS, MODEL, PUBLISHED, RAW, save_sources, source
 
 SERVICE = "https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Cartografia/Limites_administrativos/MapServer"
 QUERY = "query?where=1%3D1&outFields=*&outSR=4326&f=geojson"
@@ -24,8 +26,8 @@ def download(layer_id, filename):
     return gpd.read_file(path).to_crs(METRIC_CRS)
 
 
-def publish(layer, filename):
-    layer.to_crs(4326).to_file(PUBLISHED / filename, COORDINATE_PRECISION=6)
+def save(layer, path):
+    layer.to_crs(4326).to_file(path, COORDINATE_PRECISION=6)
 
 
 def main():
@@ -43,8 +45,8 @@ def main():
     # Simplifies shared borders together, so no gaps open between neighbors.
     neighborhoods.geometry = neighborhoods.simplify_coverage(TOLERANCE_M)
 
-    publish(municipality, "municipality.geojson")
-    publish(neighborhoods, "neighborhoods.geojson")
+    save(municipality, PUBLISHED / "municipality.geojson")
+    save(neighborhoods, MODEL / "neighborhoods.geojson")
 
     save_sources(
         {
@@ -58,7 +60,7 @@ def main():
                 "Limite de Bairros",
                 "dc94b29fc3594a5bb4d297bee0c9a3f2",
                 CREDIT,
-                CHANGES,
+                f"{CHANGES}; na página, só o nome e um ponto de cada bairro",
             ),
         }
     )

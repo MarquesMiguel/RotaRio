@@ -7,6 +7,7 @@ import pytest
 from shapely import Point
 
 PUBLISHED = Path(__file__).parents[1] / "published"
+MODEL = Path(__file__).parents[1] / "model"
 METRIC_CRS = 31983  # SIRGAS 2000 / UTM 23S, in meters
 
 
@@ -17,7 +18,7 @@ def municipality():
 
 @pytest.fixture
 def neighborhoods():
-    return gpd.read_file(PUBLISHED / "neighborhoods.geojson")
+    return gpd.read_file(MODEL / "neighborhoods.geojson")
 
 
 def area_km2(layer):

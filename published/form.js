@@ -5,7 +5,9 @@ import { $, distance, element } from "./dom.js";
 import { highlightsFirst } from "./exposure.js";
 import { HINT, say } from "./list.js";
 import { drawTrip, fitTrip, lines, map } from "./map.js";
-import { askCity, askPhoton, rioNow } from "./places.js";
+import {
+  askCity, askPhoton, isTooShort, loadNames, namedPlaces, rioNow,
+} from "./places.js";
 import { askLines } from "./search.js";
 import { trip } from "./trip.js";
 
@@ -17,6 +19,7 @@ const SIDES = {
   destination: { name: "o destino", pick: "Chegar aqui" },
 };
 
+let names; // the promise of the names of the neighborhoods and stops
 let timeChanged = false;
 let dateChanged = false;
 
@@ -38,7 +41,7 @@ function refreshTime() {
   if (!dateChanged || $("date").value < date) $("date").value = date;
 }
 
-function offerPlaces(side, found, status) {
+function offerPlaces(side, found, status, others = []) {
   const items = found.map((place) => ({
     title: place.name,
     details: [place.area].filter(Boolean),
@@ -49,7 +52,34 @@ function offerPlaces(side, found, status) {
       searchTrip();
     },
   }));
-  say(items, status);
+  say([...items, ...others], status);
+}
+
+/** Offer to send the typed text to a service. */
+function offerService(side, text, ask, title, details) {
+  const choose = async () => {
+    const current = ++trip.version.search;
+    $("go").focus();
+    const isCurrent = () => current === trip.version.search;
+    if (await locateText(side, text, ask, isCurrent)) searchTrip();
+  };
+  return { title, details: [details], choose };
+}
+
+/** Offer the neighborhoods and stops with the typed name. Return true if the search has to stop. */
+async function offerNames(side, text, isCurrent) {
+  const { name } = SIDES[side];
+  say([], `Procurando ${name}…`);
+  const { places, more } = namedPlaces(text, await names);
+  if (!isCurrent()) return true;
+  if (!places.length) return false;
+  const hint = more ? " Há mais resultados: escreva mais do nome." : "";
+  const address = offerService(
+    side, text, askCity, "Procurar como endereço",
+    "O texto digitado será enviado ao buscador da prefeitura.",
+  );
+  offerPlaces(side, places, `Confirme ${name}: escolha um lugar.${hint}`, [address]);
+  return true;
 }
 
 /** Find the point of a typed address. Return false if the person has to do something. */
@@ -74,15 +104,10 @@ async function locateText(side, text, ask, isCurrent) {
   if (found.length) {
     offerPlaces(side, found, `Confirme ${name}: escolha um lugar ou escreva também o bairro.`);
   } else if (ask === askCity) {
-    const photon = {
-      title: "Procurar no Photon",
-      details: ["O texto digitado será enviado a esse serviço externo, que usa dados do OpenStreetMap."],
-      choose: () => {
-        const current = ++trip.version.search;
-        $("go").focus();
-        locateText(side, text, askPhoton, () => current === trip.version.search);
-      },
-    };
+    const photon = offerService(
+      side, text, askPhoton, "Procurar no Photon",
+      "O texto digitado será enviado a esse serviço externo, que usa dados do OpenStreetMap.",
+    );
     say([photon], `O buscador da prefeitura não achou ${name}. Escreva sem abreviações, com “Rua” ou “Avenida”, toque no mapa ou procure em outro serviço.`);
   } else {
     say([], `O Photon também não achou ${name} na cidade. Confira o texto ou toque no mapa.`);
@@ -105,6 +130,12 @@ async function searchTrip() {
       $(side).focus({ preventScroll: true });
       return;
     }
+    if (isTooShort(text)) {
+      say([], `Para achar ${name}, escreva pelo menos 3 letras.`);
+      $(side).focus({ preventScroll: true });
+      return;
+    }
+    if (await offerNames(side, text, isCurrent)) return;
     if (!(await locateText(side, text, askCity, isCurrent))) return;
   }
 
@@ -210,6 +241,10 @@ export function startForm() {
     drawTrip();
   });
 
+  names = loadNames().catch((error) => {
+    console.error(error);
+    return { neighborhoods: [], stops: [] }; // every text goes to the city's service
+  });
   refreshTime();
   $("go").disabled = false;
 }

@@ -17,13 +17,13 @@ Two parts of the original were left out because its results did not use them:
 uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
 ```
 
-Then go to <http://127.0.0.1:8001>. In "Trajeto", the day and time start as now, in Rio, and the day can be up to 30 days ahead: the page says which hours it uses. The origin is an address, the current location (if the person allows it) or a point on the map; the destination is an address or a point on the map. In "Linhas", type a line number or tap a street. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
+Then go to <http://127.0.0.1:8001>. In "Trajeto", the day and time start as now, in Rio, and the day can be up to 30 days ahead: the page says which hours it uses. The origin is a neighborhood, a bus stop, an address, the current location (if the person allows it) or a point on the map; the destination is the same, without the current location. In "Linhas", type a line number or tap a street. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
 
 After a search, the map shows every line found, each only from where the person gets on to where they get off. The line with the lowest [recorded exposure](#recorded-exposure-of-a-trip) stands out: it is green, with a wider border and the label "Menor exposição registrada" on the map, and it comes first in the list, already chosen, with a green frame. The shortest trip comes second, in a fainter yellow. The others follow by band, and each line says its own. A box in the corner of the map names the line with the lowest recorded exposure and the shortest trip, with their colors, or says that the exposure of all the lines is alike. When they are all alike, or there is nothing to compare, the page says so. A circle of 1 km around the origin has up to 5 other places to get on. Choosing one, on the map or in the "Embarque" box, shows only the lines that stop near it, with the walk and the trip from there, compared only with each other. When no line is within 1 km, the map shows a circle of 2.5 km around the origin with up to 5 places to get on, to choose from, compared in the same way and with a warning that the walk is long. When there is only one option, or no comparison, the box says so. The others are thinner and fainter. Choosing a line brings its trip to the front and shows the rest of its path faintly. Green does not mean that a trip is safe: it only marks the lowest recorded exposure of that list. When the exposure of all the lines is alike, none is green, and the shortest trip is the one that stands out. The other colors only tell the lines apart. They repeat when there are many lines, and lines on the same street cover each other.
 
 A strip above the map says what the recorded exposure does not mean. The map does not show the exposure of each part of the city: it was tried in bands of color behind the lines and removed, to keep the attention on the lines found.
 
-The code that names and finds the lines, and reads the answers of the address services, is tested with Node (22.7 or later):
+The code that names and finds the lines, finds places by name and reads the answers of the address services, is tested with Node (22.7 or later):
 
 ```bash
 node --test tests/*.test.mjs
@@ -31,20 +31,27 @@ node --test tests/*.test.mjs
 
 Some tests open the page in a browser. Download it once, with `uv run playwright install --only-shell chromium` (about 300 MB). They also need the internet, to load Leaflet, the map library.
 
-### Addresses
+### Places and addresses
 
-| Step | Service | What is sent |
+| Step | Where it looks | What leaves the browser |
 |---|---|---|
-| 1 | [Address search of the city government](https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Geocode/Geocode_composto_SIURB/GeocodeServer) (Instituto Pereira Passos, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) | The typed address, in the body of the request |
-| 2, only if the first finds nothing and the person presses a button | [Photon](https://photon.komoot.io/), with [OpenStreetMap](https://www.openstreetmap.org/copyright) data | The typed text, **in the URL**, because it takes no other form. The button says that the text goes to another service |
+| 1 | The names of the 167 neighborhoods and of the bus stops, in `names.json`, a file of the site | Nothing |
+| 2, only if no name matches, the text is a street type with a number, or the person presses "Procurar como endereço" | [Address search of the city government](https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Geocode/Geocode_composto_SIURB/GeocodeServer) (Instituto Pereira Passos, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) | The typed address, in the body of the request |
+| 3, only if the second finds nothing and the person presses a button | [Photon](https://photon.komoot.io/), with [OpenStreetMap](https://www.openstreetmap.org/copyright) data | The typed text, **in the URL**, because it takes no other form. The button says that the text goes to another service |
 
-The browser calls both directly, so a typed address never reaches this project's API; only the coordinates do, in the body of the request. Nothing is stored.
+**Names.** The text has to be at the start of a word of the name, in any mix of accents and capitals, with at least 3 letters. The page shows up to 8 places, in this order: neighborhoods with exactly that name, stops with exactly that name, other neighborhoods, other stops. It always asks the person to confirm and shows the neighborhood of each stop, because a stop can have the name of a place far away: the only one called "Praça Quinze de Novembro" is in Marechal Hermes, not in Centro. If the file does not load, every text goes on to step 2.
 
-The page uses the answer by itself only when there is one match with nothing to confirm. It asks the person to choose when there are several, when the street exists but the number was not found (the point is then the middle of the street), and when the position is only estimated from the numbering of the street.
+**One point for each name.** A neighborhood is the point of its most central stop: the one with the shortest distances to the others. The page says that the point is approximate and how far the neighborhood's stops are from it, which goes from 200 m to 11.2 km (Jacarepaguá). Gericinó, Grumari, Ingleses and Paquetá have no stops in the data, so they get a point inside their limits, and the page says so. Stops with the same name in the same neighborhood are one place too; 68 of them join stops more than 1 km apart, and the page says that as well.
+
+**Addresses.** The browser calls both services directly, so a typed address never reaches this project's API; only the coordinates do, in the body of the request. Nothing is stored.
+
+The page uses the answer of the city's service by itself only when there is one match with nothing to confirm. It asks the person to choose when there are several, when the street exists but the number was not found (the point is then the middle of the street), and when the position is only estimated from the numbering of the street.
 
 Known limits:
 
 - `lines.geojson` has 3.9 MB, or about 0.6 MB compressed. The published site sends it compressed. The search does not wait for it. The page was tried on one real phone, but not on a slow network.
+- `names.json` has 227 KB, or about 76 KB compressed. The page downloads it when it opens.
+- "Praça XV" and "Novo Rio" are not found by name: no neighborhood or stop is called that. The bus station is found as "Rodoviária do Rio". Many stops have the name of a street or a building, so other known places can be missing too.
 - The city's service finds streets and numbers, not places such as "Maracanã" or names with abbreviations. The page only writes the street type in full ("Av." becomes "Avenida"). No usage limits or availability guarantee were found for it.
 - A street typed without a number becomes a point near its middle, which can be more than 1 km from the place the person has in mind. The page shows the point on the map but does not warn about it.
 - Estimated positions can be far off: for Avenida Brasil, 4365, in Manguinhos, the service also gives a point in Realengo, about 20 km away.
@@ -127,25 +134,26 @@ Known limits:
 
 ## Data
 
-`published/` holds small, public files that are ready to use, all of them on the site. `model/` holds `exposure.csv`, which only the API reads. To download the sources again and rebuild them:
+`published/` holds small, public files that are ready to use, all of them on the site. `model/` holds public files that are not on the site: `exposure.csv`, which only the API reads, and `neighborhoods.geojson`, used to make `names.json`. To download the sources again and rebuild them:
 
 ```bash
 uv run python -m rotario.boundaries
 uv run python -m rotario.lines
+uv run python -m rotario.names  # after either of the two above
 uv run python -m rotario.risk  # needs the shootings, see below
 ```
 
 | Data | Source | License | Changes |
 |---|---|---|---|
 | Municipality boundary | [Prefeitura da Cidade do Rio de Janeiro (IPP/Data.Rio)](https://www.arcgis.com/home/item.html?id=3cd6efde472441aaa6c1ad25075190e1) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outline simplified |
-| Neighborhood boundaries | [Prefeitura da Cidade do Rio de Janeiro (IPP/Data.Rio)](https://www.arcgis.com/home/item.html?id=dc94b29fc3594a5bb4d297bee0c9a3f2) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outlines simplified |
+| Neighborhood boundaries (`neighborhoods.geojson`), and their names and one point each (`names.json`) | [Prefeitura da Cidade do Rio de Janeiro (IPP/Data.Rio)](https://www.arcgis.com/home/item.html?id=dc94b29fc3594a5bb4d297bee0c9a3f2) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outlines simplified |
 | Bus paths (`lines.geojson`) | [SMTR, bus itineraries](https://www.arcgis.com/home/item.html?id=1bf2032a693746a68b70c2a3b2544859) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Outlines simplified; service type and status added |
-| Bus stops (`stops.csv`) | [SMTR, bus stops](https://www.arcgis.com/home/item.html?id=fd07613c9a1c45299389c0f7cff8e2a0) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Only stops in `line_stops.csv`; the ones missing from this layer come from the GTFS |
+| Bus stops (`stops.csv`), and their names and one point each (`names.json`) | [SMTR, bus stops](https://www.arcgis.com/home/item.html?id=fd07613c9a1c45299389c0f7cff8e2a0) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Only stops in `line_stops.csv`; the ones missing from this layer come from the GTFS. In `names.json`, without the BRS numbers, "Ponto Final" and what follows "::" |
 | Stop order and distances, service hours and change report (`line_stops.csv`, `line_hours.csv`, `divergence.csv`) | [SMTR, GTFS](https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Compared with the bus paths; hours corrected with the plans below |
 | Departures by time of day (used in `line_hours.csv`) | [SMTR, operating plans](https://transportes.prefeitura.rio/linhas-de-onibus/) | None stated in the plans | Only the corrected hours are published, not the plans |
 | Recorded exposure (`exposure.csv`) | [Instituto Fogo Cruzado](https://fogocruzado.org.br/), through its [API](https://api.fogocruzado.org.br/docs) | Free to use, citing the source ([terms](https://api.fogocruzado.org.br/sign-up)) | Added up by hexagon and rounded, with no counts, dates or places of the records |
 
-SMTR is Rio's Municipal Department of Transport. The dates of each download and of the source data are in `published/sources.json`.
+SMTR is Rio's Municipal Department of Transport. The dates of each download and of the source data are in `published/sources.json`. The neighborhoods have only the date of the download: the source does not give one for the data. Its page was last changed on 2023-12-06, but the data already has Ingleses, a neighborhood created in September 2026.
 
 ## Recorded shootings
 

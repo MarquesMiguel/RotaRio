@@ -1,9 +1,13 @@
+import { distance } from "./dom.js";
+
 const CITY_URL =
   "https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Geocode/Geocode_composto_SIURB/GeocodeServer/findAddressCandidates";
 const PHOTON_URL = "https://photon.komoot.io/api/";
 const RIO_BOX = "-43.80,-23.09,-43.09,-22.74";
 const TIMEOUT_MS = 15_000;
 const SAME_PLACE_M = 150;
+const MIN_LETTERS = 3;
+const MAX_NAMED = 8;
 
 // The city's service finds nothing for a shortened street type.
 const STREET_TYPES = new Map([
@@ -29,6 +33,53 @@ export function expand(text) {
       const type = STREET_TYPES.get(word.toLowerCase());
       return type ? `${type} ` : start;
     });
+}
+
+/** Write a text in small letters, without accents and punctuation, to compare names. */
+const plain = (text) =>
+  text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+const PLAIN_TYPES = new Set([...STREET_TYPES.values()].map(plain));
+const isAddress = (text) => PLAIN_TYPES.has(plain(expand(text)).split(" ")[0]) && /\d/.test(text);
+
+/** Tell whether a text is too short to look for: it would be in hundreds of names. */
+export const isTooShort = (text) => plain(text).length < MIN_LETTERS && !isAddress(text);
+
+function neighborhoodNote(farthest) {
+  const stops = farthest
+    ? `Há paradas do bairro a até ${distance(farthest)} daqui.`
+    : "Não há paradas deste bairro nos nossos dados.";
+  return `Ponto aproximado do bairro. ${stops} Se souber, digite o endereço.`;
+}
+
+/**
+ * Look for neighborhoods and bus stops by name in `names`, the file made by
+ * rotario.names. The text does not leave the browser. `more` tells if some were left out.
+ */
+export function namedPlaces(text, { neighborhoods, stops }) {
+  if (isAddress(text)) return { places: [], more: false };
+  const words = plain(expand(text));
+  const matches = ([name]) => ` ${plain(name)}`.includes(` ${words}`);
+  // "Freguesia (Ilha)" is a neighborhood called Freguesia.
+  const isWhole = ({ name }) => [name, name.replace(/ \(.*/, "")].map(plain).includes(words);
+
+  const areas = neighborhoods.filter(matches).map(([name, lat, lon, farthest]) => ({
+    name, area: "bairro", lat, lon, note: neighborhoodNote(farthest),
+  }));
+  const named = stops.filter(matches).map(([name, area, lat, lon, apart]) => ({
+    name,
+    area: `parada no bairro ${neighborhoods[area][0]}`,
+    lat,
+    lon,
+    note: apart
+      ? `As paradas com este nome no bairro ficam a até ${distance(apart)} umas das outras.`
+      : "",
+  }));
+  const isPart = (place) => !isWhole(place);
+  const places = [
+    ...areas.filter(isWhole), ...named.filter(isWhole), ...areas.filter(isPart), ...named.filter(isPart),
+  ];
+  return { places: places.slice(0, MAX_NAMED), more: places.length > MAX_NAMED };
 }
 
 function meters(a, b) {
@@ -105,6 +156,9 @@ async function ask(url, options) {
   if (!response.ok) throw new Error(`${new URL(url).host}: ${response.status}`);
   return response.json();
 }
+
+/** Download the names of the neighborhoods and stops, which are next to this script. */
+export const loadNames = () => ask(new URL("names.json", import.meta.url));
 
 /** Look for an address in the city's service. The address goes in the body, not the URL. */
 export async function askCity(text) {

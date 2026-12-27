@@ -6,7 +6,7 @@ function credit(label, source) {
     element("a", source.credit, { href: source.url }),
     ", ",
     element("a", source.license, { href: source.license_url }),
-    `. Dados de ${day(source.data_date)}, baixados em ${day(source.retrieved)}. ${source.changes}.`,
+    `. ${dates(source)} ${source.changes}.`,
   );
   return text.outerHTML;
 }
@@ -15,11 +15,17 @@ function credit(label, source) {
 export const shortCredit = (label, { url, license, license_url, data_date }) =>
   `<a href="${url}">${label}</a> (<a href="${license_url}">${license}</a>), dados de ${day(data_date)}`;
 
+const dates = ({ data_date: date, retrieved }) =>
+  date
+    ? `Dados de ${day(date)}, baixados em ${day(retrieved)}.`
+    : `Dados baixados em ${day(retrieved)}; a fonte não informa a data deles.`;
+
 export function showCredits(sources) {
   const plans = sources["line_hours.csv"].plans.map((plan) => day(plan.data_date)).join(" e ");
   const city = "https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Geocode/Geocode_composto_SIURB/GeocodeServer";
   $("credits").innerHTML = [
     credit("Tiroteios registrados", sources["exposure.csv"]),
+    credit("Bairros", sources["neighborhoods.geojson"]),
     credit("Linhas", sources["lines.geojson"]),
     credit("Paradas", sources["stops.csv"]),
     credit("Ordem das paradas", sources["line_stops.csv"]),
