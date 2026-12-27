@@ -33,3 +33,11 @@ export function tripPaths(line, destination) {
     ({ properties }) => properties.day === "U" && properties.destination === destination,
   );
 }
+
+/** Name where some paths go to, without repeating. */
+export function destinations(paths) {
+  const names = paths.map(({ properties: { destination, day } }) =>
+    day === "D" ? `${destination} (domingo)` : destination,
+  );
+  return [...new Set(names)].join(" / ");
+}

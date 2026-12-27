@@ -11,7 +11,7 @@ Two parts of the original were left out because its results did not use them:
 
 ## Map
 
-`published/index.html` is a page with two tabs. "Trajeto" lists the direct lines between two places, and "Linhas" shows the bus lines on a map: regular, BRT and executive. To open it, start the API, which also serves the page:
+`published/index.html` is a page with two tabs. Its script is in the `.js` files next to it, and starts in `page.js`. "Trajeto" lists the direct lines between two places, and "Linhas" shows the bus lines on a map: regular, BRT and executive. To open it, start the API, which also serves the page:
 
 ```bash
 uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
@@ -29,6 +29,8 @@ The code that names and finds the lines, and reads the answers of the address se
 node --test tests/*.test.mjs
 ```
 
+Some tests open the page in a browser. Download it once, with `uv run playwright install --only-shell chromium` (about 300 MB). They also need the internet, to load Leaflet, the map library.
+
 ### Addresses
 
 | Step | Service | What is sent |
@@ -42,7 +44,7 @@ The page uses the answer by itself only when there is one match with nothing to 
 
 Known limits:
 
-- `lines.geojson` has 3.9 MB, or about 0.6 MB compressed. The published site sends it compressed. The page was tried on one real phone, but not on a slow network.
+- `lines.geojson` has 3.9 MB, or about 0.6 MB compressed. The published site sends it compressed. The search does not wait for it. The page was tried on one real phone, but not on a slow network.
 - The city's service finds streets and numbers, not places such as "Maracanã" or names with abbreviations. The page only writes the street type in full ("Av." becomes "Avenida"). No usage limits or availability guarantee were found for it.
 - A street typed without a number becomes a point near its middle, which can be more than 1 km from the place the person has in mind. The page shows the point on the map but does not warn about it.
 - Estimated positions can be far off: for Avenida Brasil, 4365, in Manguinhos, the service also gives a point in Realengo, about 20 km away.
