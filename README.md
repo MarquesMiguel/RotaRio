@@ -11,7 +11,7 @@ uv run uvicorn rotario.api:app --host 127.0.0.1 --port 8001
 
 Then go to <http://127.0.0.1:8001>. In "Trajeto", the origin is an address, the current location (if the person allows it) or a point on the map; the destination is an address or a point on the map. In "Linhas", type a line number or tap a street. The page needs an internet connection: it loads [Leaflet](https://leafletjs.com) from unpkg and the background map from [OpenStreetMap](https://www.openstreetmap.org/copyright), so both services see the visitor's IP address.
 
-After a search, the map shows every line found, each only from where the person gets on to where they get off. The first one is yellow, with the label "Menor percurso". If the only line found takes a walk of over 1 km, it is blue and has no label. The others are thinner and fainter. Choosing a line brings its trip to the front and shows the rest of its path faintly. The colors only tell the lines apart: they say nothing about recorded shootings. They repeat when there are many lines, and lines on the same street cover each other.
+After a search, the map shows every line found, each only from where the person gets on to where they get off. The first one is yellow, with the label "Menor percurso". When no line is within 1 km, the first one is blue and has no label, and the map shows a circle of 2.5 km around the origin with up to 5 places to get on, to choose from. The others are thinner and fainter. Choosing a line brings its trip to the front and shows the rest of its path faintly. The colors only tell the lines apart: they say nothing about recorded shootings. They repeat when there are many lines, and lines on the same street cover each other.
 
 The code that names and finds the lines, and reads the answers of the address services, is tested with Node (22.7 or later):
 
@@ -61,7 +61,9 @@ How it chooses:
 |---|---|
 | Lines | 443: those whose path is the same since June, or changed but still has all their June stops, without the four that left SMTR's operating plan (see [below](#bus-lines-what-changed-since-june-2026)) |
 | Walk | Every line up to 1 km away in a straight line, at each end, so that they can be compared. `long_walk` is `true` when either walk is over 400 m |
-| No line within 1 km | The one line with the shortest walk, however long it is, with `walk_limit_m` set to `null` |
+| No line within 1 km | `walk_limit_m` is `null`, and `lines` has up to 5 places to get on instead, up to 2.5 km from the origin (`boarding_radius_m`), of lines that stop up to 2.5 km from the destination. They are more than 400 m apart, and each has the line with the shortest walk. `also` names the other lines between the same two stops |
+| Walks across water | In that case, a place whose straight walk goes more than 20 m outside Rio and the neighboring cities comes after the others, with `crosses_water` set to `true` |
+| Nothing within 2.5 km either | The one line with the shortest walk, however long it is, with `boarding_radius_m` set to `null` |
 | Time | The time must be within the hours when buses leave the first stop. The response has these hours, and says when the time is in their first or last hour. When a line serves fewer stops at certain times, the hours are those of the two stops chosen |
 | Isolated departures (899, 899 · Variante, 766 · Parcial) | Shown from one hour before |
 | Where to get on and off | The pair of stops with the smallest 4 × meters on foot + meters by bus. In the June data, buses average 20 km/h, about 4 times walking speed |
@@ -76,11 +78,12 @@ The location goes in the body of the request, not in the address, and is not sto
 
 Known limits:
 
-- A straight line ignores hills, highways and walls, so the real walk is longer.
+- A straight line ignores hills, highways, walls and lagoons, so the real walk is longer, and the stop may be out of reach. Only walks across the sea or a channel are noticed, and only when no line is within 1 km. Going around a cove counts as crossing it.
+- In about 4 of 10 searches with no line within 1 km, the long walk is at the destination. The places to choose from are only the ones to get on.
 - The hours are those of the first stop. Late in the day a line may be left out while its last bus is still on the way, and early in the day it may be shown before the first bus arrives. The end of the hours is not the last departure: line 229 has hours until 21:00, but its last bus leaves at 20:00.
 - Circular lines end at their last stop: a trip that continues into the next lap is not found.
 - Points outside the city are refused, even close to a stop in Rio. The official outline ends at the shore, so a pier such as Marina da Glória can count as outside.
-- With no line within 1 km, the walk can be many kilometers: 10.5 km from Terminal Alvorada to Ilha do Governador.
+- With nothing within 2.5 km, the walk can be many kilometers: 10.5 km from Terminal Alvorada to Ilha do Governador.
 - It does not cover transfers, waiting time, weekends or holidays.
 - On a computer, the API uses about 190 MB of memory, or 233 MB at most with 40 searches at the same time. One search takes under 0.2 seconds, or up to 1 second when the same computer is limited to 10% of a processor, the share of the free server. On the server, one search took 0.8 seconds. Its memory use was not recorded.
 

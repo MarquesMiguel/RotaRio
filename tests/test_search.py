@@ -59,6 +59,47 @@ def test_headsign_belongs_to_the_stop_list_running_now(time, destination):
     ] == destination
 
 
+@pytest.mark.parametrize("time", ["00:27", "10:00"])
+def test_far_boarding_stays_on_the_same_side_of_the_water(time):
+    # Reported by the maintainer, who knows the place: from Fundão to Cocotá, the search
+    # sent people across the channel, to Avenida Brasil.
+    body = {
+        "origin": {"lat": -22.85625, "lon": -43.23286},
+        "destination": {"lat": -22.80373, "lon": -43.1804},
+        "time": time,
+    }
+    result = TestClient(app).post("/search", json=body).json()
+    assert result["boarding_radius_m"] == 2500
+    first, *others = result["lines"]
+    assert first["board"]["stop"].startswith("Terminal Aroldo Melodia")
+    assert not first["crosses_water"]
+    across = [line for line in others if line["board"]["stop"] == "Teixeira Ribeiro"]
+    assert all(line["crosses_water"] for line in across)
+
+
+def test_walk_through_a_neighboring_city_is_not_across_water():
+    # On the map, the straight walk to "Aloísio Lira" leaves Rio by the inland border,
+    # near Nilópolis: there is land there, not the sea.
+    body = {
+        "origin": {"lat": -22.84744, "lon": -43.44996},
+        "destination": {"lat": -22.884, "lon": -43.26886},
+        "time": "10:00",
+    }
+    lines = TestClient(app).post("/search", json=body).json()["lines"]
+    [found] = [line for line in lines if line["board"]["stop"] == "Aloísio Lira"]
+    assert not found["crosses_water"]
+
+
+def test_boarding_option_has_the_headsign_running_now():
+    # Same line and source as above: at night BRT 42 goes to Terminal Aroldo Melodia. The
+    # origin is over 1 km away from any line that helps at this time.
+    origin, destination = (-22.86738, -43.32189), (-22.83944, -43.23782)
+    result = search(load_network(PUBLISHED), origin, destination, "00:30")
+    assert result["boarding_radius_m"] == 2500
+    signs = [x["destination"] for x in result["lines"] if x["name"] == "42 · BRT"]
+    assert set(signs) == {"Terminal Aroldo Melodia"}
+
+
 def test_health_answers_without_data():
     # The page calls it on opening, to wake the API up.
     response = TestClient(app).get("/health")

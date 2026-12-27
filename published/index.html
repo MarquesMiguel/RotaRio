@@ -181,23 +181,28 @@ function stroke(color, weight) {
   return line;
 }
 
-/** Describe a line of the search as an item of the list. */
-function describe(line, isShortest) {
-  const stop = ({ stop, walk_m }) =>
-    `${stop.replaceAll(" :: ", " · ")}, ${distance(walk_m)} a pé em linha reta`;
+const stopName = ({ stop }) => stop.replaceAll(" :: ", " · ");
+
+/** Describe a line of the search as an item of the list, named after the line or the stop. */
+function describe(line, isShortest, isBoardingOption) {
+  const stop = (end) => `${stopName(end)}, ${distance(end.walk_m)} a pé em linha reta`;
   const { start, end } = line.departures;
   let hours = `Saídas do ponto inicial: ${start} às ${end}.`;
   if (start === end) hours = `Saída única do ponto inicial: ${start}.`;
   if (start === "00:00" && end === "24:00") hours = "Saídas do ponto inicial: o dia todo.";
+  const name = `${line.name} → ${line.destination}`;
   return {
-    title: `${line.name} → ${line.destination}`,
+    title: isBoardingOption ? stopName(line.board) : name,
     badge: isShortest ? "Menor percurso" : "",
     details: [
+      isBoardingOption && `Linha ${name}`,
       `Embarque: ${stop(line.board)}`,
       `Desembarque: ${stop(line.alight)}`,
       `${distance(line.bus_m)} de ônibus. ${hours}`,
-    ],
+      line.also?.length && `Também nestas paradas: ${line.also.join(", ")}.`,
+    ].filter(Boolean),
     warnings: [
+      line.crosses_water && "O caminho a pé em linha reta cruza a água: confira se dá para chegar.",
       line.long_walk && "Caminhada de mais de 400 m.",
       line.near_start && "Primeira hora: o ônibus pode ainda não ter chegado à parada.",
       line.near_end && "Última hora: confira se o ônibus ainda vai passar.",
@@ -388,14 +393,33 @@ async function start() {
 
   function colorOf(line) {
     const index = answer.lines.indexOf(line);
-    if (index === 0) return answer.walk_limit_m ? SHORTEST_COLOR : ROUTE_COLORS[0];
-    return ROUTE_COLORS[(index - 1) % ROUTE_COLORS.length];
+    if (!answer.walk_limit_m) return ROUTE_COLORS[index % ROUTE_COLORS.length];
+    return index === 0 ? SHORTEST_COLOR : ROUTE_COLORS[(index - 1) % ROUTE_COLORS.length];
   }
 
   /** Draw a trip from where the person gets on to where they get off. */
   function drawRoute(line, style) {
     return L.polyline(line.route, { color: colorOf(line), opacity: 1, interactive: false, ...style })
       .addTo(tripLayer);
+  }
+
+  const boardingCircle = () =>
+    L.circle([places.origin.lat, places.origin.lon], {
+      radius: answer.boarding_radius_m, color: "#12305c", weight: 2, dashArray: "6 6",
+      fillOpacity: 0.05, interactive: false,
+    });
+
+  /** Draw the circle around the origin and the places to get on, which can be tapped. */
+  function drawBoardingOptions() {
+    boardingCircle().addTo(tripLayer);
+    for (const line of answer.lines) {
+      if (line === chosen) continue;
+      L.circleMarker([line.board_at.lat, line.board_at.lon], { radius: 11, color: "#fff",
+        weight: 3, fillColor: colorOf(line), fillOpacity: 1, bubblingMouseEvents: false })
+        .bindTooltip(stopName(line.board))
+        .on("click", () => choose(line))
+        .addTo(tripLayer);
+    }
   }
 
   function drawTrip() {
@@ -422,6 +446,7 @@ async function start() {
           });
         }
       }
+      if (answer.boarding_radius_m) drawBoardingOptions();
       mark(chosen.board_at, "Embarque", "bottom", "#12305c");
       mark(chosen.alight_at, "Desembarque", "bottom", "#12305c");
     }
@@ -433,6 +458,10 @@ async function start() {
   function fitTrip(shown = answer?.lines ?? []) {
     const points = [places.origin, places.destination, ...shown.flatMap(({ route }) => route)];
     const bounds = L.latLngBounds(points.filter(Boolean));
+    if (answer?.boarding_radius_m) {
+      const { lat, lon } = places.origin;
+      bounds.extend(L.latLng(lat, lon).toBounds(2 * answer.boarding_radius_m));
+    }
     if (isTrip() && bounds.isValid()) fit(bounds, 40);
   }
 
@@ -509,21 +538,31 @@ async function start() {
     return false;
   }
 
+  function choose(line) {
+    chosen = line;
+    pressChosen();
+    // After a tap on the map, the item and its warnings may be out of sight in the list.
+    $("list").querySelector("[aria-pressed=true]")?.scrollIntoView({ block: "nearest" });
+    drawTrip();
+    fitTrip([line]);
+  }
+
   function showAnswer() {
     const { lines: found, walk_limit_m: limit, unchecked_lines: unchecked } = answer;
+    const radius = answer.boarding_radius_m;
     const items = found.map((line, index) => ({
-      ...describe(line, Boolean(limit) && index === 0),
+      ...describe(line, Boolean(limit) && index === 0, Boolean(radius)),
       color: colorOf(line),
-      choose: (button) => {
-        chosen = line;
-        press(button);
-        drawTrip();
-        fitTrip([line]);
-      },
+      choose: () => choose(line),
     }));
     let status = "Não encontramos linha direta entre esses pontos nesse horário.";
     if (found.length && limit) {
       status = `${found.length === 1 ? "1 linha direta" : `${found.length} linhas diretas`}. A ordem considera a caminhada e o trecho de ônibus, não os tiroteios registrados. As cores só diferenciam as linhas.`;
+    } else if (radius) {
+      const places = found.length === 1
+        ? "1 local de embarque"
+        : `${found.length} locais de embarque, para você escolher na lista ou no mapa`;
+      status = `Nenhuma linha a até 1 km. No círculo de ${distance(radius)} em volta da origem, mostramos ${places}.`;
     } else if (found.length) {
       const walk = Math.max(found[0].board.walk_m, found[0].alight.walk_m);
       status = `Nenhuma linha a até 1 km. A de menor caminhada exige ${distance(walk)} a pé em uma das pontas.`;

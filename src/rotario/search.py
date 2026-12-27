@@ -6,6 +6,7 @@ from typing import NamedTuple
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import shapely
 from pyproj import Transformer
 from shapely import LineString, Point, get_coordinates
 from shapely.ops import substring
@@ -19,6 +20,12 @@ MAX_WALK_M = 1000
 WALK_WEIGHT = 4
 # Beyond 1 km only the walk matters; the bus distance just breaks ties.
 ONLY_WALK = 1_000_000
+# With no line within 1 km, places to get on up to this far are options to choose from.
+BOARDING_RADIUS_M = 2500
+MAX_OPTIONS = 5
+SAME_PLACE_M = 400
+ACROSS_WATER = 1e12  # more than any walk, so walks across water come last
+SHORELINE_M = 20  # the outline of the city is simplified: less than this is not water
 WARNING_MIN = 60
 ORDER = "Menor soma da caminhada (com peso 4) e do trecho de ônibus"
 ORDER_BEYOND_LIMIT = "Menor caminhada"
@@ -50,6 +57,7 @@ class Network(NamedTuple):
     services: list
     unchecked: list  # (name, path) of the lines left out of the search
     places: dict  # stop id: {"lat", "lon"}
+    services_at: dict  # stop id: the services that call there
 
 
 class Trip(NamedTuple):
@@ -112,7 +120,35 @@ def load_network(folder):
             StopList(path.destination, *columns, windows[*key, pattern], path.geometry)
         )
     services = [Service(names[key], found) for key, found in stop_lists.items()]
-    return Network(services, unchecked, places)
+    services_at = defaultdict(list)
+    for service in services:
+        for stop in {stop for stops in service.stop_lists for stop in stops.ids}:
+            services_at[stop].append(service)
+    return Network(services, unchecked, places, services_at)
+
+
+def crosses_water(point, x, y, land):
+    """Tell which straight walks, from a point to each (x, y), leave the land."""
+    if land is None:
+        return np.zeros(len(x), bool)
+    ends = np.stack([np.full((len(x), 2), (point.x, point.y)), np.stack([x, y], 1)], 1)
+    walks = shapely.linestrings(ends)
+    crosses = ~shapely.covers(land, walks)
+    outside = shapely.difference(walks[crosses], land)
+    crosses[crosses] = shapely.length(outside) > SHORELINE_M
+    return crosses
+
+
+def trip_between(stops, board, alight, cost, walk_from, walk_to):
+    return Trip(
+        cost,
+        stops.names[board],
+        stops.names[alight],
+        walk_from[board],
+        walk_to[alight],
+        stops.meters[alight] - stops.meters[board],
+        (stops.ids[board], stops.ids[alight]),
+    )
 
 
 def best_trip(stops, origin, destination, limit, walk_weight):
@@ -129,15 +165,7 @@ def best_trip(stops, origin, destination, limit, walk_weight):
     cost = np.where(useful, walk_weight * walk + bus, np.inf)
     row, column = np.unravel_index(cost.argmin(), cost.shape)
     board, alight = boards[row, 0], alights[column]
-    return Trip(
-        cost[row, column],
-        stops.names[board],
-        stops.names[alight],
-        walk_from[board],
-        walk_to[alight],
-        bus[row, column],
-        (stops.ids[board], stops.ids[alight]),
-    )
+    return trip_between(stops, board, alight, cost[row, column], walk_from, walk_to)
 
 
 def calls_at(stops, stop_ids):
@@ -176,6 +204,25 @@ def route(path, board, alight, bus_m):
     return np.column_stack([lat, lon]).round(5).tolist()
 
 
+def window_now(service, stop_ids, now):
+    """Return the hours of a service between two stops, or None if it is not running."""
+    lists = [other for other in service.stop_lists if calls_at(other, stop_ids)]
+    windows = [window for other in lists for window in other.windows]
+    if len(lists) > 1:
+        windows = join(windows)
+    return next((window for window in windows if is_running(window, now)), None)
+
+
+def lists_now(service, now):
+    """Return the stop lists running now. Between two joined windows none is: return all."""
+    running = [
+        stops
+        for stops in service.stop_lists
+        if any(is_running(window, now) for window in stops.windows)
+    ]
+    return running or service.stop_lists
+
+
 def is_running(window, now):
     start, end = window
     if start == end:  # a single departure, shown from an hour before
@@ -209,42 +256,112 @@ def find(services, origin, destination, now, limit, walk_weight):
                 trips.append((not running, trip, stops))
         # The list running now comes first. Between two joined windows none is running.
         for _, trip, stops in sorted(trips, key=lambda option: option[:2]):
-            lists = [
-                other for other in service.stop_lists if calls_at(other, trip.stop_ids)
-            ]
-            windows = [window for other in lists for window in other.windows]
-            if len(lists) > 1:
-                windows = join(windows)
-            current = [window for window in windows if is_running(window, now)]
-            if current:
+            window = window_now(service, trip.stop_ids, now)
+            if window:
                 if service.name not in best or trip < best[service.name][0]:
-                    option = (trip, service.name, stops, current[0])
-                    best[service.name] = option
+                    best[service.name] = (trip, service.name, stops, window)
                 break
     return best
 
 
-def search(network, origin, destination, time):
-    """Return the direct lines between two (lat, lon) points at a time like "10:00"."""
+def trips_by_boarding(stops, origin, destination, water_from, water_to):
+    """Return the best trip from each stop within the radius, in no order."""
+    walk_from = np.hypot(stops.x - origin.x, stops.y - origin.y)
+    walk_to = np.hypot(stops.x - destination.x, stops.y - destination.y)
+    boards = np.flatnonzero(walk_from <= BOARDING_RADIUS_M)[:, None]
+    alights = np.flatnonzero(walk_to <= BOARDING_RADIUS_M)
+    if not len(boards) or not len(alights):
+        return []
+    walk = walk_from[boards] + walk_to[alights]
+    bus = stops.meters[alights] - stops.meters[boards]
+    useful = (boards < alights) & (walk < origin.distance(destination))
+    board_water = np.array([stop in water_from for stop in stops.ids[boards[:, 0]]])
+    alight_water = np.array([stop in water_to for stop in stops.ids[alights]])
+    crossings = board_water[:, None].astype(int) + alight_water
+    cost = np.where(useful, ACROSS_WATER * crossings + ONLY_WALK * walk + bus, np.inf)
+    return [
+        trip_between(stops, board, alights[column], costs[column], walk_from, walk_to)
+        for board, column, costs in zip(boards[:, 0], cost.argmin(axis=1), cost)
+        if np.isfinite(costs[column])
+    ]
+
+
+def boarding_options(network, origin, destination, now, land):
+    """Return places to get on within the radius, the ones across water last.
+
+    Straight walks ignore walls and highways, so the person chooses the place. Each place
+    has the line with the shortest walk.
+    """
+    ids = np.array(list(network.places))
+    lat, lon = np.array([(at["lat"], at["lon"]) for at in network.places.values()]).T
+    x, y = to_meters(lon, lat)
+
+    def across_water(point):
+        near = np.hypot(x - point.x, y - point.y) <= BOARDING_RADIUS_M
+        return set(ids[near][crosses_water(point, x[near], y[near], land)])
+
+    water = across_water(origin), across_water(destination)
+    found = [
+        (trip, service.name, stops, service)
+        for service in network.services
+        for stops in lists_now(service, now)
+        for trip in trips_by_boarding(stops, origin, destination, *water)
+    ]
+    options, taken = [], []
+    for trip, name, stops, service in sorted(found, key=lambda option: option[:2]):
+        at = network.places[trip.stop_ids[0]]
+        place = Point(to_meters(at["lon"], at["lat"]))
+        if any(place.distance(other) <= SAME_PLACE_M for other in taken):
+            continue
+        window = window_now(service, trip.stop_ids, now)
+        if window:
+            options.append((trip, name, stops, window))
+            taken.append(place)
+            if len(options) == MAX_OPTIONS:
+                break
+    return options
+
+
+def search(network, origin, destination, time, land=None):
+    """Return the direct lines between two (lat, lon) points at a time like "10:00".
+
+    `land` is Rio and its neighbors, in meters, used to notice walks across water.
+    """
     now = minutes(time)
     origin, destination = (
         Point(to_meters(lon, lat)) for lat, lon in (origin, destination)
     )
     limit = MAX_WALK_M
     found = find(network.services, origin, destination, now, limit, WALK_WEIGHT)
+    found = sorted(found.values())
+    radius = None
     if not found:
         limit = None
+        found = boarding_options(network, origin, destination, now, land)
+        radius = BOARDING_RADIUS_M if found else None
+    if not found:
         found = find(network.services, origin, destination, now, np.inf, ONLY_WALK)
-    found = sorted(found.values())
-    if not limit:
-        found = found[:1]
+        found = sorted(found.values())[:1]
 
-    def route_of(trip, stops):
-        board, alight = (
-            Point(to_meters(network.places[stop]["lon"], network.places[stop]["lat"]))
-            for stop in trip.stop_ids
+    def ends_of(trip):
+        places = (network.places[stop] for stop in trip.stop_ids)
+        return [Point(to_meters(place["lon"], place["lat"])) for place in places]
+
+    def has_water(trip):
+        return any(
+            crosses_water(point, [stop.x], [stop.y], land)[0]
+            for point, stop in zip((origin, destination), ends_of(trip))
         )
-        return route(stops.path, board, alight, trip.bus_m)
+
+    def also(trip, name):
+        """Name the other lines running now between the same two stops."""
+        return sorted(
+            {
+                service.name
+                for service in network.services_at[trip.stop_ids[0]]
+                if service.name != name and window_now(service, trip.stop_ids, now)
+            }
+        )
 
     names = {name for _, name, _, _ in found}
     unchecked = {
@@ -255,6 +372,7 @@ def search(network, origin, destination, time):
     }
     return {
         "walk_limit_m": limit,
+        "boarding_radius_m": radius,
         "order": ORDER if limit else ORDER_BEYOND_LIMIT,
         "lines": [
             {
@@ -266,8 +384,10 @@ def search(network, origin, destination, time):
                 "alight": {"stop": trip.alight, "walk_m": round(trip.walk_to_m)},
                 "board_at": network.places[trip.stop_ids[0]],
                 "alight_at": network.places[trip.stop_ids[1]],
-                "route": route_of(trip, stops),
+                "route": route(stops.path, *ends_of(trip), trip.bus_m),
                 "bus_m": int(trip.bus_m),
+                "crosses_water": not limit and bool(has_water(trip)),
+                "also": also(trip, name) if radius else [],
             }
             for trip, name, stops, window in found
         ],

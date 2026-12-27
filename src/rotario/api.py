@@ -6,6 +6,7 @@ Run with: uv run uvicorn rotario.api:app
 from typing import Annotated
 
 import geopandas as gpd
+import pandas as pd
 import shapely
 from fastapi import FastAPI, HTTPException
 from fastapi.exceptions import RequestValidationError
@@ -13,12 +14,35 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from rotario.published import PUBLISHED
+from rotario.published import METRIC_CRS, PUBLISHED
 from rotario.search import load_network, search
+
+# Land of the neighboring cities, drawn by hand on the map: walking there is not crossing
+# water. It overlaps Rio and stays away from the bays.
+NEIGHBORS = shapely.Polygon(
+    [
+        (-43.78, -22.90),
+        (-43.70, -22.88),
+        (-43.60, -22.87),
+        (-43.55, -22.84),
+        (-43.50, -22.83),
+        (-43.46, -22.855),
+        (-43.42, -22.84),
+        (-43.36, -22.815),
+        (-43.30, -22.815),
+        (-43.285, -22.812),
+        (-43.285, -22.72),
+        (-43.78, -22.72),
+    ]
+)
 
 app = FastAPI(title="RotaRio")
 network = load_network(PUBLISHED)
-city = gpd.read_file(PUBLISHED / "municipality.geojson").geometry.union_all()
+boundary = gpd.read_file(PUBLISHED / "municipality.geojson").geometry
+city = boundary.union_all()
+neighbors = gpd.GeoSeries([NEIGHBORS], crs=boundary.crs)
+land = pd.concat([boundary, neighbors]).to_crs(METRIC_CRS).union_all()
+shapely.prepare(land)
 
 
 class Place(BaseModel):
@@ -47,7 +71,7 @@ def search_lines(query: Query):
             message = f"{label} fica fora da cidade do Rio de Janeiro."
             raise HTTPException(422, message)
     origin, destination = ((place.lat, place.lon) for place in places.values())
-    return search(network, origin, destination, query.time)
+    return search(network, origin, destination, query.time, land)
 
 
 @app.get("/health")
