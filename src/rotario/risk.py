@@ -17,7 +17,6 @@ import geopandas as gpd
 import h3
 import numpy as np
 import pandas as pd
-from shapely.geometry import shape
 
 from rotario.published import METRIC_CRS, PUBLISHED, RAW, save_sources
 
@@ -36,7 +35,6 @@ EVEN = 0.02
 FILE = RAW / "shootings-2026-12-25T232045.json"
 # With exact values, the date of a record alone in its hexagon could be worked out.
 LOWEST = 0.1
-MAP_LIMITS = [1, 3]  # times the city's average
 
 
 def load(path):
@@ -139,15 +137,6 @@ def times_average(shares):
     return (shares / shares.mean()).round(1).clip(lower=LOWEST)
 
 
-def map_bands(values, counts):
-    """Return the band, 1 to 3, of each hexagon with a color on the map.
-
-    The ones left out have no records and are below the city's average.
-    """
-    bands = 1 + sum((values >= limit).astype(int) for limit in MAP_LIMITS)
-    return bands[(bands > 1) | (counts > 0)]
-
-
 def main():
     boundary = gpd.read_file(PUBLISHED / "municipality.geojson").to_crs(METRIC_CRS)
     boundary = boundary.union_all()
@@ -158,13 +147,6 @@ def main():
     cells = city_cells(records, boundary)
     values = times_average(exposure(records, cells, updated))
     values.rename_axis("cell").rename("exposure").to_csv(PUBLISHED / "exposure.csv")
-
-    # One outline for each band: the map does not tell the hexagons apart.
-    bands = map_bands(values, simple_count(records, cells))
-    groups = bands.groupby(bands).groups
-    outlines = [shape(h3.cells_to_h3shape(list(group))) for group in groups.values()]
-    layer = gpd.GeoDataFrame({"band": list(groups)}, geometry=outlines, crs=4326)
-    layer.to_file(PUBLISHED / "exposure.geojson", COORDINATE_PRECISION=5)
 
     entry = {
         "name": "API Fogo Cruzado",
@@ -177,7 +159,7 @@ def main():
         "recentes e parte do peso para os vizinhos; valores arredondados",
         "data_date": updated.date().isoformat(),
     }
-    save_sources({"exposure.csv": entry, "exposure.geojson": entry})
+    save_sources({"exposure.csv": entry})
 
 
 if __name__ == "__main__":

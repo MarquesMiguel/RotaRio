@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
+from rotario.compare import rank
 from rotario.published import METRIC_CRS, PUBLISHED
 from rotario.search import load_network, search
 
@@ -38,6 +39,7 @@ NEIGHBORS = shapely.Polygon(
 
 app = FastAPI(title="RotaRio")
 network = load_network(PUBLISHED)
+shares = pd.read_csv(PUBLISHED / "exposure.csv", index_col="cell")["exposure"]
 boundary = gpd.read_file(PUBLISHED / "municipality.geojson").geometry
 city = boundary.union_all()
 neighbors = gpd.GeoSeries([NEIGHBORS], crs=boundary.crs)
@@ -71,7 +73,8 @@ def search_lines(query: Query):
             message = f"{label} fica fora da cidade do Rio de Janeiro."
             raise HTTPException(422, message)
     origin, destination = ((place.lat, place.lon) for place in places.values())
-    return search(network, origin, destination, query.time, land)
+    answer = search(network, origin, destination, query.time, land)
+    return rank(answer, origin, destination, shares)
 
 
 @app.get("/health")

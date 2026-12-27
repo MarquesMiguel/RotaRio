@@ -120,3 +120,19 @@ def test_health_answers_without_data():
     response = TestClient(app).get("/health")
     assert response.status_code == 200
     assert response.json() is None
+
+
+def test_answer_has_bands_but_no_exposure_values():
+    # Tijuca to Centro, the example of the README. Approved case 10.
+    body = {
+        "origin": {"lat": -22.92452, "lon": -43.23257},
+        "destination": {"lat": -22.90741, "lon": -43.17834},
+        "time": "10:00",
+    }
+    answer = TestClient(app).post("/search", json=body).json()
+    places = answer["boarding_places"]
+    assert places
+    for lines in [answer["lines"], *(place["lines"] for place in places)]:
+        assert {item["band"] for item in lines} <= {1, 2, 3}
+        assert not {"exposure", "per_km"} & {key for item in lines for key in item}
+    assert [item["name"] for item in answer["lines"] if item["shortest"]] == ["229"]
