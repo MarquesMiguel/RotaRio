@@ -32,12 +32,12 @@ The page uses the answer by itself only when there is one match with nothing to 
 
 Known limits:
 
-- `lines.geojson` has 3.9 MB, or about 0.6 MB compressed. Without compression it would take about 19 seconds on a 1.6 Mbps connection (calculated, not tested). It has not been tested on a real phone or a slow network.
+- `lines.geojson` has 3.9 MB, or about 0.6 MB compressed. The published site sends it compressed. The page was tried on one real phone, but not on a slow network.
 - The city's service finds streets and numbers, not places such as "Maracanã" or names with abbreviations. The page only writes the street type in full ("Av." becomes "Avenida"). No usage limits or availability guarantee were found for it.
 - A street typed without a number becomes a point near its middle, which can be more than 1 km from the place the person has in mind. The page shows the point on the map but does not warn about it.
 - Estimated positions can be far off: for Avenida Brasil, 4365, in Manguinhos, the service also gives a point in Realengo, about 20 km away.
 - Photon's public server is meant for [occasional use](https://github.com/komoot/photon), with no guarantee of availability.
-- On a phone, the browser only gives the location to a page served over HTTPS, so this was not tested on a real phone.
+- On a phone, the browser only gives the location to a page served over HTTPS, so a local copy opened from a phone cannot use it.
 - The page knows weekends, but not holidays.
 - Four pairs of codes have the same name in words, such as SPA483 and SPB483 ("483 · Parcial"). The map shows each pair as one line with all its paths, so 501 codes become 497 names.
 
@@ -82,7 +82,28 @@ Known limits:
 - Points outside the city are refused, even close to a stop in Rio. The official outline ends at the shore, so a pier such as Marina da Glória can count as outside.
 - With no line within 1 km, the walk can be many kilometers: 10.5 km from Terminal Alvorada to Ilha do Governador.
 - It does not cover transfers, waiting time, weekends or holidays.
-- On a computer, the API uses about 185 MB of memory and answers in under 0.2 seconds. It has not been tested on a server.
+- On a computer, the API uses about 190 MB of memory, or 233 MB at most with 40 searches at the same time. One search takes under 0.2 seconds, or up to 1 second when the same computer is limited to 10% of a processor, the share of the free server. On the server, one search took 0.8 seconds. Its memory use was not recorded.
+
+## Publishing
+
+The site runs on the free plan of [Render](https://render.com/docs/free), described in `render.yaml`:
+
+| Service | What it does |
+|---|---|
+| `rotario` | Static site with the files in `published/`. It is always up, and passes `/search` and `/health` on to the API, so the browser only sees one address |
+| `rotario-api` | The API. It sleeps after 15 minutes without use. Render says that it takes about a minute to wake up; it took 22 seconds in the one test made. The page wakes it on opening. When a search takes over 3 seconds, the page says that it may be unavailable, points to the "Linhas" tab and keeps trying for up to 60 seconds |
+
+**To publish for the first time:** in the Render dashboard, choose New > Blueprint, connect this repository and pick the branch. No key or password is needed. If Render gives the API another address because the name is taken, change it in `render.yaml`.
+
+**To update:** merge into `main`. If the site was created from another branch, first change the branch to `main` in the Render dashboard. Render publishes each commit of the chosen branch once its checks pass on GitHub.
+
+**What is recorded:** the API keeps no access log, so it does not record addresses, coordinates or IP addresses. Start and error messages stay on Render for [7 days](https://render.com/docs/logging). Render itself handles the visitors' IP addresses, under [its own policy](https://render.com/privacy).
+
+Known limits:
+
+- This is a test version: the page asks search engines not to list it.
+- There is no limit on use. The free plan includes [5 GB of traffic a month](https://render.com/docs/outbound-bandwidth). Without a payment card in the account, going over it stops the site until the next month, at no cost.
+- The API has 512 MB of memory and 10% of a processor, so many searches at the same time wait in line.
 
 ## Data
 

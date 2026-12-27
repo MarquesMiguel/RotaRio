@@ -50,4 +50,9 @@ def search_lines(query: Query):
     return search(network, origin, destination, query.time)
 
 
+@app.get("/health")
+def health():
+    """Answer once the API is up. The page calls it on opening, to wake the API."""
+
+
 app.mount("/", StaticFiles(directory=PUBLISHED, html=True))

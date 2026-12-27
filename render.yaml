@@ -1,0 +1,36 @@
+# Two free services on Render: the page, always up, and the search API, which sleeps
+# when nobody uses it. How to publish: see README.md.
+services:
+  - type: web
+    name: rotario
+    runtime: static
+    buildCommand: "true" # nothing to build
+    staticPublishPath: ./published
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: SKIP_INSTALL_DEPS # the page does not use the Python packages
+        value: "true"
+    # Render does not know .geojson, and would send the map uncompressed (3.9 MB).
+    headers:
+      - path: /lines.geojson
+        name: Content-Type
+        value: application/json
+    # The browser only sees the address of the page, as in development.
+    routes:
+      - type: rewrite
+        source: /search
+        destination: https://rotario-api.onrender.com/search
+      - type: rewrite
+        source: /health
+        destination: https://rotario-api.onrender.com/health
+
+  - type: web
+    name: rotario-api
+    runtime: python
+    plan: free
+    region: virginia
+    # Without compiled files, waking up took 49 s instead of 15 s in a local simulation.
+    buildCommand: uv sync --locked --no-dev --compile-bytecode
+    # No access log: it would record network addresses.
+    startCommand: uv run --no-sync uvicorn rotario.api:app --host 0.0.0.0 --port $PORT --no-access-log
+    autoDeployTrigger: checksPass
