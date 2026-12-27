@@ -13,6 +13,17 @@ Then go to <http://127.0.0.1:8001>. In "Trajeto", the origin is an address, the 
 
 After a search, the map shows every line found, each only from where the person gets on to where they get off. The first one is yellow, with the label "Menor percurso". A circle of 1 km around the origin has up to 5 other places to get on. Choosing one, on the map or in the "Embarque" box, shows only the lines that stop near it, with the walk and the trip from there. When no line is within 1 km, the first one is blue and has no label, and the map shows a circle of 2.5 km around the origin with up to 5 places to get on, to choose from. The others are thinner and fainter. Choosing a line brings its trip to the front and shows the rest of its path faintly. The colors only tell the lines apart: they say nothing about recorded shootings. They repeat when there are many lines, and lines on the same street cover each other.
 
+Behind the lines, both tabs show the [recorded exposure](#recorded-exposure-by-hexagon) of each part of the city in three bands of one color, and a strip above the map says what it does not mean. The bands compare places with the city's average:
+
+| On the map | Exposure | Hexagons |
+|---|---|---|
+| No color | Below the average, with no records since 2018. Places outside the city have no color either, because they are not measured | 7,876 |
+| Light | Below the average, with records | 940 |
+| Medium | From 1 to 3 times the average | 1,476 |
+| Dark | 3 times the average or more | 849 |
+
+166 of the hexagons with a color have no records of their own: their value comes from the ones around them. The map does not show how many records there are, and tapping a hexagon says nothing about it.
+
 The code that names and finds the lines, and reads the answers of the address services, is tested with Node (22.7 or later):
 
 ```bash
@@ -117,6 +128,7 @@ Known limits:
 ```bash
 uv run python -m rotario.boundaries
 uv run python -m rotario.lines
+uv run python -m rotario.risk  # needs the shootings, see below
 ```
 
 | Data | Source | License | Changes |
@@ -127,12 +139,13 @@ uv run python -m rotario.lines
 | Bus stops (`stops.csv`) | [SMTR, bus stops](https://www.arcgis.com/home/item.html?id=fd07613c9a1c45299389c0f7cff8e2a0) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Only stops in `line_stops.csv`; the ones missing from this layer come from the GTFS |
 | Stop order and distances, service hours and change report (`line_stops.csv`, `line_hours.csv`, `divergence.csv`) | [SMTR, GTFS](https://www.arcgis.com/home/item.html?id=b577e4c4c0924888823b630bbdb2c6fd) | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Weekdays only; compared with the bus paths; hours corrected with the plans below |
 | Departures by time of day (used in `line_hours.csv`) | [SMTR, operating plans](https://transportes.prefeitura.rio/linhas-de-onibus/) | None stated in the plans | Only the corrected hours are published, not the plans |
+| Recorded exposure (`exposure.csv`, `exposure.geojson`) | [Instituto Fogo Cruzado](https://fogocruzado.org.br/), through its [API](https://api.fogocruzado.org.br/docs) | Free to use, citing the source ([terms](https://api.fogocruzado.org.br/sign-up)) | Added up by hexagon and rounded, with no counts, dates or places of the records |
 
 SMTR is Rio's Municipal Department of Transport. The dates of each download and of the source data are in `published/sources.json`.
 
 ## Recorded shootings
 
-Source: [Instituto Fogo Cruzado](https://fogocruzado.org.br/), through its [API](https://api.fogocruzado.org.br/docs). Access is free, requires an account, and the terms ask users to cite the source. The records are not in this repository: they have the place of each shooting, so they stay in `data/`, which git ignores.
+Source: [Instituto Fogo Cruzado](https://fogocruzado.org.br/), through its [API](https://api.fogocruzado.org.br/docs). Access is free and requires an account. The [terms](https://api.fogocruzado.org.br/sign-up), read again on 2026-12-27, only ask users to cite the source, and the site of the API says that its content is free to use. They name no license and say nothing about maps made from the data. The institute's main site refused automated access, so it was not checked for other terms. The records are not in this repository: they have the place of each shooting, so they stay in `data/`, which git ignores.
 
 To download them, put your login in a `.env` file at the root of the project, which git also ignores:
 
@@ -207,7 +220,7 @@ The notebook opens the file of 2026-12-25, which its text describes. With a newe
 
 ## Recorded exposure by hexagon
 
-`src/rotario/risk.py` applies the decisions above. **The site does not use it yet**, and it saves no file. It gives two results for each hexagon of the city:
+`src/rotario/risk.py` applies the decisions above. It gives two results for each hexagon of the city:
 
 | Result | What it is |
 |---|---|
@@ -218,6 +231,27 @@ The notebook opens the file of 2026-12-25, which its text describes. With a newe
 - The reference date is the date of the data. It only decides which records enter: a later date lowers every weight alike, so the shares stay the same.
 - The city has 11,141 hexagons: the ones centered in it, plus the ones on its edge with records in the city.
 - The pattern by time of day is not included, because its gain was small.
+
+Only the exposure is published, in two files made by `uv run python -m rotario.risk`:
+
+| File | Content | Used by |
+|---|---|---|
+| `exposure.csv` | Each hexagon and its exposure, as times the city's average | Nothing yet: it is for the list of lines |
+| `exposure.geojson` | One outline for each band of [the map](#map) | The page |
+
+The command reads the file of 2026-12-25. With a newer download, change `FILE` in `src/rotario/risk.py` first.
+
+**Rounding:** the values have one decimal place, and 0.1 is the lowest. The formula is public, so an exact value would give away the day of a record alone in its hexagon, as in 1,064 of them. With this rounding, the day worked out is typically 91 days off. Whether a hexagon has records can still be worked out, and the map shows it for the ones below the average.
+
+The cost was measured in 699 random searches with two lines or more, at 10:00:
+
+| Rounding | Searches with a line in another band | Another line marked as the lowest | Typical error in the day |
+|---|---|---|---|
+| Two significant digits | 1.9% | 0.6% | 20 days |
+| **One decimal place** | **3.4%** | **1.1%** | **91 days** |
+| One significant digit | 14.4% | 6.3% | 196 days |
+
+The bands of the map use the rounded values, so 61 hexagons just below the average and 15 just below 3 times it are in the band above.
 
 **Check against the notebook:** without the 1 km around the city, the code uses the same records and gives the same results on 2026 as the table above. The two were also compared hexagon by hexagon, for each year from 2022 to 2026. The largest difference was 0.05%, because the notebook counts ages in whole days.
 
