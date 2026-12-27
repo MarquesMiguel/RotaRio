@@ -10,6 +10,11 @@ services:
     envVars:
       - key: SKIP_INSTALL_DEPS # the page does not use the Python packages
         value: "true"
+    # Render does not know .geojson, and would send the map uncompressed (3.9 MB).
+    headers:
+      - path: /lines.geojson
+        name: Content-Type
+        value: application/json
     # The browser only sees the address of the page, as in development.
     routes:
       - type: rewrite
