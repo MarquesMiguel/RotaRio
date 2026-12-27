@@ -22,7 +22,7 @@ WALK_WEIGHT = 4
 ONLY_WALK = 1_000_000
 # With no line within 1 km, places to get on up to this far are options to choose from.
 BOARDING_RADIUS_M = 2500
-MAX_OPTIONS = 5
+MAX_PLACES = 5
 SAME_PLACE_M = 400
 ACROSS_WATER = 1e12  # more than any walk, so walks across water come last
 SHORELINE_M = 20  # the outline of the city is simplified: less than this is not water
@@ -58,6 +58,7 @@ class Network(NamedTuple):
     unchecked: list  # (name, path) of the lines left out of the search
     places: dict  # stop id: {"lat", "lon"}
     services_at: dict  # stop id: the services that call there
+    points: dict  # stop id: Point, in meters
 
 
 class Trip(NamedTuple):
@@ -124,7 +125,8 @@ def load_network(folder):
     for service in services:
         for stop in {stop for stops in service.stop_lists for stop in stops.ids}:
             services_at[stop].append(service)
-    return Network(services, unchecked, places, services_at)
+    points = dict(zip(stops["stop_id"], gpd.points_from_xy(stops["x"], stops["y"])))
+    return Network(services, unchecked, places, services_at, points)
 
 
 def crosses_water(point, x, y, land):
@@ -264,21 +266,22 @@ def find(services, origin, destination, now, limit, walk_weight):
     return best
 
 
-def trips_by_boarding(stops, origin, destination, water_from, water_to):
-    """Return the best trip from each stop within the radius, in no order."""
+def trips_by_boarding(stops, ends, limit, walk_weight, water):
+    """Return the best trip from each stop within the limit, in no order."""
+    origin, destination = ends
     walk_from = np.hypot(stops.x - origin.x, stops.y - origin.y)
     walk_to = np.hypot(stops.x - destination.x, stops.y - destination.y)
-    boards = np.flatnonzero(walk_from <= BOARDING_RADIUS_M)[:, None]
-    alights = np.flatnonzero(walk_to <= BOARDING_RADIUS_M)
+    boards = np.flatnonzero(walk_from <= limit)[:, None]
+    alights = np.flatnonzero(walk_to <= limit)
     if not len(boards) or not len(alights):
         return []
     walk = walk_from[boards] + walk_to[alights]
     bus = stops.meters[alights] - stops.meters[boards]
     useful = (boards < alights) & (walk < origin.distance(destination))
-    board_water = np.array([stop in water_from for stop in stops.ids[boards[:, 0]]])
-    alight_water = np.array([stop in water_to for stop in stops.ids[alights]])
+    board_water = np.array([stop in water[0] for stop in stops.ids[boards[:, 0]]])
+    alight_water = np.array([stop in water[1] for stop in stops.ids[alights]])
     crossings = board_water[:, None].astype(int) + alight_water
-    cost = np.where(useful, ACROSS_WATER * crossings + ONLY_WALK * walk + bus, np.inf)
+    cost = np.where(useful, ACROSS_WATER * crossings + walk_weight * walk + bus, np.inf)
     return [
         trip_between(stops, board, alights[column], costs[column], walk_from, walk_to)
         for board, column, costs in zip(boards[:, 0], cost.argmin(axis=1), cost)
@@ -286,40 +289,44 @@ def trips_by_boarding(stops, origin, destination, water_from, water_to):
     ]
 
 
-def boarding_options(network, origin, destination, now, land):
-    """Return places to get on within the radius, the ones across water last.
+def boarding_places(network, ends, now, land, limit, walk_weight):
+    """Return up to 5 places to get on, the ones across water last.
 
-    Straight walks ignore walls and highways, so the person chooses the place. Each place
-    has the line with the shortest walk.
+    Straight walks ignore walls and highways, so the person chooses the place. Each one is
+    a list with its main option and the best one of every other line up to 400 m from it.
     """
-    ids = np.array(list(network.places))
-    lat, lon = np.array([(at["lat"], at["lon"]) for at in network.places.values()]).T
-    x, y = to_meters(lon, lat)
+    ids = np.array(list(network.points))
+    points = np.array(list(network.points.values()))
 
     def across_water(point):
-        near = np.hypot(x - point.x, y - point.y) <= BOARDING_RADIUS_M
-        return set(ids[near][crosses_water(point, x[near], y[near], land)])
+        near = shapely.dwithin(points, point, limit)
+        x, y = shapely.get_coordinates(points[near]).T
+        return set(ids[near][crosses_water(point, x, y, land)])
 
-    water = across_water(origin), across_water(destination)
+    water = [across_water(point) for point in ends]
     found = [
-        (trip, service.name, stops, service)
+        (trip, service.name, stops, window)
         for service in network.services
         for stops in lists_now(service, now)
-        for trip in trips_by_boarding(stops, origin, destination, *water)
+        for trip in trips_by_boarding(stops, ends, limit, walk_weight, water)
+        if (window := window_now(service, trip.stop_ids, now))
     ]
-    options, taken = [], []
-    for trip, name, stops, service in sorted(found, key=lambda option: option[:2]):
-        at = network.places[trip.stop_ids[0]]
-        place = Point(to_meters(at["lon"], at["lat"]))
-        if any(place.distance(other) <= SAME_PLACE_M for other in taken):
-            continue
-        window = window_now(service, trip.stop_ids, now)
-        if window:
-            options.append((trip, name, stops, window))
-            taken.append(place)
-            if len(options) == MAX_OPTIONS:
-                break
-    return options
+    found.sort(key=lambda option: option[:2])
+
+    def is_near(option, other):
+        a, b = (network.points[trip.stop_ids[0]] for trip, *_ in (option, other))
+        return a.distance(b) <= SAME_PLACE_M
+
+    # Each stop is in one place only, so a place never sends people to another one.
+    places = []
+    for option in found:
+        near = [place for place in places if is_near(option, place[0])]
+        if near:
+            if option[1] not in [name for _, name, _, _ in near[0]]:
+                near[0].append(option)
+        elif len(places) < MAX_PLACES:
+            places.append([option])
+    return places
 
 
 def search(network, origin, destination, time, land=None):
@@ -328,29 +335,28 @@ def search(network, origin, destination, time, land=None):
     `land` is Rio and its neighbors, in meters, used to notice walks across water.
     """
     now = minutes(time)
-    origin, destination = (
-        Point(to_meters(lon, lat)) for lat, lon in (origin, destination)
-    )
+    ends = [Point(to_meters(lon, lat)) for lat, lon in (origin, destination)]
+    origin, destination = ends
     limit = MAX_WALK_M
     found = find(network.services, origin, destination, now, limit, WALK_WEIGHT)
     found = sorted(found.values())
-    radius = None
-    if not found:
+    radius, places = None, []
+    if found:
+        places = boarding_places(network, ends, now, land, limit, WALK_WEIGHT)
+    else:
         limit = None
-        found = boarding_options(network, origin, destination, now, land)
+        far = boarding_places(network, ends, now, land, BOARDING_RADIUS_M, ONLY_WALK)
+        found = [place[0] for place in far]
         radius = BOARDING_RADIUS_M if found else None
     if not found:
         found = find(network.services, origin, destination, now, np.inf, ONLY_WALK)
         found = sorted(found.values())[:1]
 
-    def ends_of(trip):
-        places = (network.places[stop] for stop in trip.stop_ids)
-        return [Point(to_meters(place["lon"], place["lat"])) for place in places]
-
     def has_water(trip):
+        stops = [network.points[stop] for stop in trip.stop_ids]
         return any(
             crosses_water(point, [stop.x], [stop.y], land)[0]
-            for point, stop in zip((origin, destination), ends_of(trip))
+            for point, stop in zip(ends, stops)
         )
 
     def also(trip, name):
@@ -363,6 +369,25 @@ def search(network, origin, destination, time, land=None):
             }
         )
 
+    def describe(option, check_water=True):
+        trip, name, stops, window = option
+        board, alight = trip.stop_ids
+        path_ends = network.points[board], network.points[alight]
+        return {
+            "name": name,
+            "destination": stops.destination,
+            **departures(window, now),
+            "long_walk": bool(max(trip.walk_from_m, trip.walk_to_m) > SHORT_WALK_M),
+            "board": {"stop": trip.board, "walk_m": round(trip.walk_from_m)},
+            "alight": {"stop": trip.alight, "walk_m": round(trip.walk_to_m)},
+            "board_at": network.places[board],
+            "alight_at": network.places[alight],
+            "route": route(stops.path, *path_ends, trip.bus_m),
+            "bus_m": int(trip.bus_m),
+            "crosses_water": check_water and bool(has_water(trip)),
+            "also": also(trip, name) if radius else [],
+        }
+
     names = {name for _, name, _, _ in found}
     unchecked = {
         name
@@ -374,22 +399,16 @@ def search(network, origin, destination, time, land=None):
         "walk_limit_m": limit,
         "boarding_radius_m": radius,
         "order": ORDER if limit else ORDER_BEYOND_LIMIT,
-        "lines": [
+        "lines": [describe(option, check_water=not limit) for option in found],
+        "boarding_places": [
             {
-                "name": name,
-                "destination": stops.destination,
-                **departures(window, now),
-                "long_walk": bool(max(trip.walk_from_m, trip.walk_to_m) > SHORT_WALK_M),
-                "board": {"stop": trip.board, "walk_m": round(trip.walk_from_m)},
-                "alight": {"stop": trip.alight, "walk_m": round(trip.walk_to_m)},
-                "board_at": network.places[trip.stop_ids[0]],
-                "alight_at": network.places[trip.stop_ids[1]],
-                "route": route(stops.path, *ends_of(trip), trip.bus_m),
-                "bus_m": int(trip.bus_m),
-                "crosses_water": not limit and bool(has_water(trip)),
-                "also": also(trip, name) if radius else [],
+                "stop": place[0][0].board,
+                "at": network.places[place[0][0].stop_ids[0]],
+                "crosses_water": bool(has_water(place[0][0])),
+                "lines": [describe(option) for option in place],
             }
-            for trip, name, stops, window in found
+            for place in places
+            if len(places) > 1
         ],
         "unchecked_lines": sorted(unchecked - names),
     }

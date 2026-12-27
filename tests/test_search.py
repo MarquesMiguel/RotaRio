@@ -90,6 +90,21 @@ def test_walk_through_a_neighboring_city_is_not_across_water():
     assert not found["crosses_water"]
 
 
+def test_a_chosen_place_does_not_send_people_to_another_place():
+    # From Tijuca to Centro, "Saens Peña Medical Center" is near two places. The person
+    # who chooses the second one wants to avoid the first, so the point has to be used.
+    origin, destination = (-22.92452, -43.23257), (-22.90741, -43.17834)
+    result = search(load_network(PUBLISHED), origin, destination, "10:00")
+    found = result["boarding_places"]
+    assert len(found) == 5
+    for place in found:
+        assert place["at"] in [line["board_at"] for line in place["lines"]]
+    stops = [
+        {tuple(line["board_at"].values()) for line in place["lines"]} for place in found
+    ]
+    assert sum(map(len, stops)) == len(set.union(*stops))
+
+
 def test_boarding_option_has_the_headsign_running_now():
     # Same line and source as above: at night BRT 42 goes to Terminal Aroldo Melodia. The
     # origin is over 1 km away from any line that helps at this time.

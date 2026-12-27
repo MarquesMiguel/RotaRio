@@ -52,6 +52,10 @@
   .leaflet-popup-content { display: flex; gap: 8px; }
   .leaflet-popup-content button { min-height: 44px; padding: 0 12px; border: 1px solid #6b7785; border-radius: 6px; }
   #all, #locate { align-self: flex-start; min-height: 44px; padding: 0 14px; border: 1px solid #6b7785; border-radius: 6px; }
+  #by-place { display: flex; align-items: center; gap: 8px; }
+  #place { flex: 1; min-width: 0; min-height: 44px; font: inherit; }
+  .place { border: 3px solid #12305c; border-radius: 50%; background: #fff; }
+  .place.chosen { background: #12305c; }
   [hidden] { display: none !important; }
   @media (min-width: 768px), (orientation: landscape) {
     body { flex-direction: row; }
@@ -87,6 +91,7 @@
   </label>
   <p id="status" role="status">Carregando as linhas…</p>
   <p id="legend"></p>
+  <label id="by-place" hidden>Embarque <select id="place"></select></label>
   <button id="all" type="button" hidden>Ver todas as linhas</button>
   <ul id="list"></ul>
   <p id="extra"></p>
@@ -349,6 +354,7 @@ async function start() {
     search();
   });
   $("all").addEventListener("click", () => {
+    if (isTrip()) return choosePlace(null);
     $("number").value = "";
     showAll();
     search();
@@ -374,6 +380,7 @@ async function start() {
   let message = [[], HINT]; // what showItems shows in this tab
   let answer = null;
   let chosen = null;
+  let place = null; // the place to get on that the person chose, or null for the whole answer
   let timeChanged = false;
 
   function say(items, status, extra) {
@@ -391,8 +398,12 @@ async function start() {
       .addTo(tripLayer);
   }
 
+  const shownLines = () => (place ?? answer)?.lines ?? [];
+
   function colorOf(line) {
-    const index = answer.lines.indexOf(line);
+    let index = answer.lines.indexOf(line);
+    // A line keeps its color when the person chooses another place to get on.
+    if (index < 0) index = answer.lines.findIndex(({ name }) => name === line.name);
     if (!answer.walk_limit_m) return ROUTE_COLORS[index % ROUTE_COLORS.length];
     return index === 0 ? SHORTEST_COLOR : ROUTE_COLORS[(index - 1) % ROUTE_COLORS.length];
   }
@@ -403,15 +414,23 @@ async function start() {
       .addTo(tripLayer);
   }
 
-  const boardingCircle = () =>
-    L.circle([places.origin.lat, places.origin.lon], {
-      radius: answer.boarding_radius_m, color: "#12305c", weight: 2, dashArray: "6 6",
-      fillOpacity: 0.05, interactive: false,
-    });
+  /** Return the radius of the circle with the places to get on, or null without a choice. */
+  const boardingRadius = () =>
+    answer?.boarding_radius_m ?? (answer?.boarding_places?.length ? answer.walk_limit_m : null);
 
   /** Draw the circle around the origin and the places to get on, which can be tapped. */
   function drawBoardingOptions() {
-    boardingCircle().addTo(tripLayer);
+    L.circle([places.origin.lat, places.origin.lon], { radius: boardingRadius(), color: "#12305c",
+      weight: 2, dashArray: "6 6", fillOpacity: 0.05, interactive: false }).addTo(tripLayer);
+    for (const option of answer.boarding_places ?? []) {
+      const icon = L.divIcon({ className: option === place ? "place chosen" : "place",
+        iconSize: [26, 26] });
+      const name = `Embarcar perto de ${stopName(option)}`;
+      L.marker([option.at.lat, option.at.lon], { icon, title: name, alt: name })
+        .on("click", () => choosePlace(option))
+        .addTo(tripLayer);
+    }
+    if (!answer.boarding_radius_m) return;
     for (const line of answer.lines) {
       if (line === chosen) continue;
       L.circleMarker([line.board_at.lat, line.board_at.lon], { radius: 11, color: "#fff",
@@ -433,20 +452,20 @@ async function start() {
       const style = { stroke: true, color: colorOf(chosen), weight: 5, opacity: 0.35 };
       for (const path of tripPaths(line, chosen.destination)) layers.get(path).setStyle(style);
 
-      const [first] = answer.lines;
-      for (const other of answer.lines) {
+      const first = place ? chosen : answer.lines[0];
+      for (const other of shownLines()) {
         if (other !== first && other !== chosen) drawRoute(other, { weight: 4, opacity: 0.5 });
       }
       for (const strong of new Set([first, chosen])) {
         drawRoute(strong, { color: OUTLINE_COLOR, weight: 10 });
         const route = drawRoute(strong, { weight: 6 });
-        if (strong === first && answer.walk_limit_m && strong.route.length) {
+        if (strong === answer.lines[0] && answer.walk_limit_m && strong.route.length) {
           route.bindTooltip("Menor percurso", {
             permanent: true, direction: "top", className: "shortest",
           });
         }
       }
-      if (answer.boarding_radius_m) drawBoardingOptions();
+      if (boardingRadius()) drawBoardingOptions();
       mark(chosen.board_at, "Embarque", "bottom", "#12305c");
       mark(chosen.alight_at, "Desembarque", "bottom", "#12305c");
     }
@@ -455,19 +474,20 @@ async function start() {
     }
   }
 
-  function fitTrip(shown = answer?.lines ?? []) {
+  function fitTrip(shown = shownLines()) {
     const points = [places.origin, places.destination, ...shown.flatMap(({ route }) => route)];
     const bounds = L.latLngBounds(points.filter(Boolean));
-    if (answer?.boarding_radius_m) {
+    if (boardingRadius()) {
       const { lat, lon } = places.origin;
-      bounds.extend(L.latLng(lat, lon).toBounds(2 * answer.boarding_radius_m));
+      bounds.extend(L.latLng(lat, lon).toBounds(2 * boardingRadius()));
     }
     if (isTrip() && bounds.isValid()) fit(bounds, 40);
   }
 
   function dropAnswer(status = HINT) {
     version.search++;
-    answer = chosen = null;
+    answer = chosen = place = null;
+    showPlaces();
     say([], status);
   }
 
@@ -547,17 +567,48 @@ async function start() {
     fitTrip([line]);
   }
 
+  /** Offer the places to get on in the panel too: on the map they can be too close to tap. */
+  function showPlaces() {
+    const options = answer?.boarding_places ?? [];
+    $("by-place").hidden = !isTrip() || !options.length;
+    if (!isTrip()) return;
+    $("all").hidden = !place;
+    const texts = options.map((option) => {
+      const walk = distance(option.lines[0].board.walk_m); // two places can have the same name
+      return `${stopName(option)}, a ${walk}${option.crosses_water ? " (cruza a água)" : ""}`;
+    });
+    $("place").replaceChildren(
+      ...["O melhor local de cada linha", ...texts].map((text) => element("option", text)),
+    );
+    $("place").selectedIndex = options.indexOf(place) + 1;
+  }
+
+  /** Show only the lines that stop near a place to get on, or every line again. */
+  function choosePlace(option) {
+    place = option;
+    [chosen] = shownLines();
+    showAnswer();
+    drawTrip();
+    fitTrip();
+  }
+
   function showAnswer() {
-    const { lines: found, walk_limit_m: limit, unchecked_lines: unchecked } = answer;
+    const { walk_limit_m: limit, unchecked_lines: unchecked } = answer;
+    const found = shownLines();
     const radius = answer.boarding_radius_m;
     const items = found.map((line, index) => ({
-      ...describe(line, Boolean(limit) && index === 0, Boolean(radius)),
+      ...describe(line, Boolean(limit) && !place && index === 0, Boolean(radius)),
       color: colorOf(line),
       choose: () => choose(line),
     }));
     let status = "Não encontramos linha direta entre esses pontos nesse horário.";
-    if (found.length && limit) {
+    if (place) {
+      status = `Embarque a até 400 m da parada ${stopName(place)}: ${count(found)}. A ordem considera a caminhada e o trecho de ônibus, não os tiroteios registrados.`;
+    } else if (found.length && limit) {
       status = `${found.length === 1 ? "1 linha direta" : `${found.length} linhas diretas`}. A ordem considera a caminhada e o trecho de ônibus, não os tiroteios registrados. As cores só diferenciam as linhas.`;
+      if (boardingRadius()) {
+        status += " Para embarcar em outro lugar, escolha um ponto do círculo ou use a caixa “Embarque”.";
+      }
     } else if (radius) {
       const places = found.length === 1
         ? "1 local de embarque"
@@ -572,12 +623,13 @@ async function start() {
       ? `${passes} perto dos dois pontos, mas não conferimos paradas, sentido nem horário: ${unchecked.join(", ")}.`
       : "";
     say(items, status, extra);
+    showPlaces();
     pressChosen();
   }
 
   function pressChosen() {
     if (isTrip() && chosen) {
-      press($("list").querySelectorAll("button")[answer.lines.indexOf(chosen)]);
+      press($("list").querySelectorAll("button")[shownLines().indexOf(chosen)]);
     }
   }
 
@@ -691,8 +743,8 @@ async function start() {
     for (const id of ["trip", "credits"]) $(id).hidden = !trip;
     $("by-number").hidden = trip;
     map.closePopup();
+    showPlaces();
     if (trip) {
-      $("all").hidden = true;
       showItems(...message);
       pressChosen();
       drawTrip();
@@ -711,6 +763,9 @@ async function start() {
     searchTrip();
   });
   $("locate").addEventListener("click", useLocation);
+  $("place").addEventListener("change", ({ target }) => {
+    choosePlace(answer.boarding_places[target.selectedIndex - 1] ?? null);
+  });
   for (const side of Object.keys(SIDES)) {
     $(side).addEventListener("input", () => {
       const wasDrawn = places[side] || answer;
