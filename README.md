@@ -231,8 +231,45 @@ The tests with invented records run anywhere. `tests/test_risk_notebook.py` need
 
 Known limits, besides the ones of the data check:
 
-- Some bus lines cross hexagons on the edge of the city that are not in the list: 154 of the 501 codes, in 1.2% of the points measured along the paths. These places have no value yet.
+- Some bus lines cross hexagons on the edge of the city that are not in the list: 154 of the 501 codes, in 1.2% of the points measured along the paths. They have no value of their own: [a trip](#recorded-exposure-of-a-trip) uses the lowest value in the city there.
 - The points around the city come from the same source, but whether its coverage is the same there was not checked.
+
+## Recorded exposure of a trip
+
+`src/rotario/compare.py` adds up the recorded exposure of each line found by the search and puts the lines in bands. **The site and the API do not use it yet**, and it saves no file.
+
+| Topic | Rule |
+|---|---|
+| Bus | Only the part between the two stops: km in each hexagon × its exposure, where 1 is the city's average. Passing the same place again counts again |
+| Walk | Also counts, in a straight line at each end, with weight 4, as in the search |
+| Per km | Of the bus part only. It does not change the order |
+| Hexagons without a value | The lowest value in the city |
+| Bands | Compared with the lowest total of the same search: up to 1.25 times, up to 2 times, and above |
+| Order | By band. Lines in the same band count as tied and stay in the order of the search |
+| Lowest recorded exposure | The first line in this order. When all the lines are in one band, or there is only one line, none is marked |
+
+**Does it tell the lines apart?** In about 6 of 10 searches. This was measured at 10:00, between stops drawn at random 3 to 25 km apart, in the 413 searches that found two lines or more:
+
+| Result | Searches |
+|---|---|
+| Lines in more than one band | 58% |
+| The same, for trips of 3 to 8 km | 74% |
+| The same, for trips of 15 to 25 km | 33% |
+| The line with the lowest recorded exposure is not the shortest trip | 11% |
+
+In that last group, the line marked typically has 32% less recorded exposure and 232 m more walking than the shortest trip (medians).
+
+**Why 1.25:** the records were drawn again at random 15 times. The order of two lines changed in 18% of the cases when they were up to 5% apart, in 2% when they were 20 to 25% apart, and in 0.5% when they were 25 to 30% apart.
+
+**Time of day** stays out: with the notebook's pattern for five parts of the day, none of the 8,301 pairs of lines changed sides clearly (by more than 25% both ways).
+
+Known limits:
+
+- The bands compare the lines of one search. The lowest of a search can still be high for the city, and the same band in two searches does not mean the same exposure.
+- Lines just above and just below a limit are in different bands even when they are almost equal. In 1 of 10 cases where the two highlighted lines differ, the difference is 10% or less.
+- Random stops are not the trips people make, so the percentages above may be different in real use.
+- Drawing the records again does not measure uneven coverage: places with fewer reports still seem to have less exposure.
+- The walk is a straight line, which is not the real way on foot.
 
 ## Bus lines: what changed since June 2026
 
