@@ -29,9 +29,9 @@ def read(name):
         # June: all day. No departures from 22:00 to 04:00.
         ("634", "0", [["04:00", "22:00"]]),
         # June: 04:00-21:49. Departures until the 00-01 band.
-        ("302", "0", [["04:00", "01:00"]]),
+        ("302", "0", [["04:00", "25:00"]]),
         # June: 05:00-22:00. Departures also in 04-05, 22-23 and 23-24.
-        ("117", "1", [["04:00", "00:00"]]),
+        ("117", "1", [["04:00", "24:00"]]),
         # As in June.
         ("229", "0", [["05:00", "21:00"]]),
         # June: 03:40-22:20. No departures in 09-12 nor after 18:00.
@@ -39,14 +39,16 @@ def read(name):
         # June: 06:00-20:40. One departure in 05-06.
         ("006", "0", [["05:00", "20:40"]]),
         # June: 04:00-00:00. Departures also in 03-04 and 00-01.
-        ("807", "1", [["03:00", "01:00"]]),
+        ("807", "1", [["03:00", "25:00"]]),
     ],
     ids=["H1", "H2", "H3", "H4", "H5", "H6", "H7"],
 )
 def test_h1_to_h7_hours_follow_the_plan(code, direction, expected):
+    # After midnight the hours go on past 24:00, as in the GTFS.
     # Sources: P1, and P2 for 807. Minutes read by hand in the June GTFS.
     hours = read("line_hours.csv")
     hours = hours[(hours["code"] == code) & (hours["direction"] == direction)]
+    hours = hours[hours["day"] == "U"]
     assert sorted(hours[["start", "end"]].to_numpy().tolist()) == expected
 
 
@@ -60,7 +62,8 @@ def test_h9_line_that_is_not_in_the_plan_is_unchecked():
     path = paths[paths["direction"].astype(str) == "0"].geometry.item()
     (start_lon, start_lat), (end_lon, end_lat) = path.coords[0], path.coords[-1]
     network = load_network(PUBLISHED)
-    result = search(network, (start_lat, start_lon), (end_lat, end_lon), "10:00")
+    ends = (start_lat, start_lon), (end_lat, end_lon)
+    result = search(network, *ends, "10:00", ("U", "U", "U"))
     assert "635" in result["unchecked_lines"]
 
 
@@ -153,22 +156,22 @@ def windows(text):
     ("june", "plan", "expected"),
     [
         # Rule 2: June's minutes are kept on both sides of midnight.
-        ("04:06-00:14", departures("04-05", "00-01"), "04:06-00:14"),
+        ("04:06-24:14", departures("04-05", "00-01"), "04:06-24:14"),
         # Rule 1: nothing in 23-24 nor 00-01, so it stops when 22-23 ends.
-        ("04:06-00:14", departures("04-05", "22-23"), "04:06-23:00"),
+        ("04:06-24:14", departures("04-05", "22-23"), "04:06-23:00"),
         # Rule 3: June ends exactly when 21-22 starts, so the whole band is used.
         ("05:00-21:00", departures("05-06", "21-22"), "05:00-22:00"),
         # Rule 4: with nothing in 21-22, the gap from 21:00 to 22:00 is 60 min: joined.
         (
-            "05:00-21:00 22:00-00:00",
+            "05:00-21:00 22:00-24:00",
             departures("05-06", "23-24", without=["21-22"]),
-            "05:00-00:00",
+            "05:00-24:00",
         ),
         # From 21:00 to 22:01 it is 61 min: two windows.
         (
-            "05:00-21:00 22:01-00:00",
+            "05:00-21:00 22:01-24:00",
             departures("05-06", "23-24", without=["21-22"]),
-            "05:00-21:00 22:01-00:00",
+            "05:00-21:00 22:01-24:00",
         ),
         # Rules 3 and 4: June's hours plus 22:00-04:00 leave no gap.
         ("04:00-22:00", departures("00-01", "23-24"), "00:00-24:00"),

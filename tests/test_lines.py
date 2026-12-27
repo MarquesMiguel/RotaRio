@@ -180,6 +180,7 @@ def test_two_departures_a_day_are_not_a_continuous_service():
     # Read by hand in the June GTFS: line 899, direction 0, leaves at 05:00 and 16:00 only.
     hours = read("line_hours.csv")
     line = hours[(hours["code"] == "899") & (hours["direction"] == "0")]
+    line = line[line["day"] == "U"]
     assert line[["start", "end"]].to_numpy().tolist() == [
         ["05:00", "05:00"],
         ["16:00", "16:00"],
@@ -198,12 +199,14 @@ def test_swapped_direction_ids_are_not_a_change(report):
 
 def test_overnight_brt_hours_belong_to_the_shorter_stop_pattern():
     # Read by hand in the June GTFS: BRT 60 to Gentileza leaves for 14 stops
-    # from 00:06 to 03:56 and for 19 stops the rest of the day.
+    # from 00:06 to 03:56 and for 19 stops the rest of the day. The GTFS writes the hours
+    # after midnight as 24:06 and 27:56.
     hours = read("line_hours.csv").query("code == '60' and direction == '0'")
+    hours = hours[hours["day"] == "U"]
     stops = read("line_stops.csv").query("code == '60' and direction == '0'")
     served = stops.groupby("pattern").size()
     windows = {
         (start, end): served[pattern]
         for pattern, start, end in hours[["pattern", "start", "end"]].to_numpy()
     }
-    assert windows == {("04:00", "00:06"): 19, ("00:06", "03:56"): 14}
+    assert windows == {("04:00", "24:06"): 19, ("24:06", "27:56"): 14}

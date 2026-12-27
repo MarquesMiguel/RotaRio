@@ -33,7 +33,7 @@
   form { flex-direction: column; }
   form label span { width: 4rem; }
   #send { display: flex; flex-wrap: wrap; gap: 8px; }
-  #time { flex: none; }
+  #date, #time { flex: none; }
   #go { flex: 1; min-height: 44px; color: #fff; background: #12305c; border-radius: 6px; }
   #go:disabled { opacity: .5; }
   .note, #credits { font-size: .8rem; color: #4a5663; }
@@ -90,15 +90,16 @@
     </label>
     <p class="note">O endereço digitado é enviado ao buscador da prefeitura. O RotaRio não guarda sua localização.</p>
     <div id="send">
+      <label><span>Dia</span> <input id="date" type="date"></label>
       <label><span>Horário</span> <input id="time" type="time"></label>
       <button id="go" disabled>Buscar linhas</button>
     </div>
-    <p id="day" class="note"></p>
   </form>
   <label id="by-number" hidden>Número da linha
     <input id="number" type="search" inputmode="numeric" autocomplete="off" placeholder="Ex.: 355" disabled>
   </label>
   <p id="status" role="status">Carregando as linhas…</p>
+  <p id="day" class="note"></p>
   <p id="legend"></p>
   <label id="by-place" hidden>Embarque <select id="place"></select></label>
   <button id="all" type="button" hidden>Ver todas as linhas</button>
@@ -138,6 +139,7 @@ const ROUGH_LOCATION_M = 400; // same as the limit for a short walk in the searc
 const SEARCH_TIMEOUT_MS = 60_000;
 const SLOW_SEARCH_MS = 3_000; // warn early, so that nobody plans around an answer that may not come
 const RETRY_MS = 3_000;
+const DAYS_AHEAD = 30; // the hours change often: do not promise them for a distant day
 const HINT = "Digite um endereço ou toque no mapa.";
 const SIDES = {
   origin: { label: "Origem", name: "a origem", pick: "Sair daqui" },
@@ -236,7 +238,7 @@ function describe(line, bandText, isBoardingOption) {
     warnings: [
       line.crosses_water && "O caminho a pé em linha reta cruza a água: confira se dá para chegar.",
       line.long_walk && "Caminhada de mais de 400 m.",
-      line.near_start && "Primeira hora: o ônibus pode ainda não ter chegado à parada.",
+      line.near_start && "Primeira hora: o horário é aproximado e o ônibus pode ainda não ter chegado à parada.",
       line.near_end && "Última hora: confira se o ônibus ainda vai passar.",
     ].filter(Boolean),
   };
@@ -263,7 +265,7 @@ async function start() {
   // Imported here so that a failed download also shows the error message.
   const [
     { findLines, groupLines, tripPaths },
-    { askCity, askPhoton, rioNow },
+    { askCity, askPhoton, describeDay, rioNow },
     { bandText, explain, highlights, highlightsFirst },
   ] = await Promise.all([import("./lines.js"), import("./places.js"), import("./exposure.js")]);
   const map = L.map("map", { preferCanvas: true, zoomControl: false });
@@ -343,6 +345,7 @@ async function start() {
   function showItems(items, status, extra = "") {
     $("status").textContent = status;
     $("extra").textContent = extra;
+    $("day").textContent = isTrip() && answer?.day ? describeDay(answer.day, day(answer.date)) : "";
     $("list").replaceChildren(
       ...items.map(({ title, className = "", color, badges = [], details = [], warnings = [], choose }) => {
         const button = element("button", "", { type: "button", className });
@@ -417,6 +420,7 @@ async function start() {
   let chosen = null;
   let place = null; // the place to get on that the person chose, or null for the whole answer
   let timeChanged = false;
+  let dateChanged = false;
 
   function say(items, status, extra) {
     message = [items, status, extra];
@@ -558,11 +562,14 @@ async function start() {
   }
 
   function refreshTime() {
-    const { time, weekend } = rioNow();
+    const { time, date } = rioNow();
     if (!timeChanged || !$("time").value) $("time").value = time;
-    $("day").textContent = weekend
-      ? `Horários de dias úteis. Hoje é ${weekend}: a linha pode não circular ou ter outro horário.`
-      : "Horários de dias úteis. Em fins de semana e feriados, a linha pode não circular ou ter outro horário.";
+    const last = new Date(`${date}T00:00Z`);
+    last.setUTCDate(last.getUTCDate() + DAYS_AHEAD);
+    $("date").min = date;
+    $("date").max = last.toISOString().slice(0, 10);
+    // The page may have been open since a day that is over, and an empty date is before any.
+    if (!dateChanged || $("date").value < date) $("date").value = date;
   }
 
   function offerPlaces(side, found, status) {
@@ -720,6 +727,7 @@ async function start() {
       }
     }, SLOW_SEARCH_MS);
     const point = ({ lat, lon }) => ({ lat, lon });
+    const date = $("date").value;
     let result;
     try {
       const request = {
@@ -728,6 +736,7 @@ async function start() {
         body: JSON.stringify({
           origin: point(places.origin),
           destination: point(places.destination),
+          date,
           time: $("time").value,
         }),
         signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS), // for all the attempts together
@@ -752,7 +761,7 @@ async function start() {
     }
     if (!isCurrent()) return;
     if (result.detail) return say([], result.detail);
-    answer = { ...result, lines: highlightsFirst(result.lines) };
+    answer = { ...result, date, lines: highlightsFirst(result.lines) };
     chosen = answer.lines[0] ?? null;
     showAnswer();
     drawTrip();
@@ -840,6 +849,11 @@ async function start() {
   }
   $("time").addEventListener("input", () => {
     timeChanged = Boolean($("time").value);
+    dropAnswer();
+    drawTrip();
+  });
+  $("date").addEventListener("input", () => {
+    dateChanged = Boolean($("date").value);
     dropAnswer();
     drawTrip();
   });

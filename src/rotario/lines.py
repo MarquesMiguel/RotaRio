@@ -8,8 +8,10 @@ Run with: uv run python -m rotario.lines
 
 import json
 import re
+from collections import defaultdict
 from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
+from itertools import product
 from urllib.request import urlopen
 from zipfile import ZipFile
 
@@ -43,8 +45,15 @@ TOLERANCE_M = 5
 STEP_M = 10
 DAY_MIN = 24 * 60
 MAX_GAP_MIN = 60
+# Weekday, Saturday and Sunday, in the order of the operating plans. The plan of
+# 2026-12-18 has no titles, but the one of 2026-08-30 does, and the departures of each
+# table are closest to those of the same day in the June GTFS. A fourth table is for
+# optional holidays, which are not used.
+DAYS = "USD"
+PLAN_TABLES = 4
 # Hours of the time bands in the operating plans.
 PLAN_BANDS = [0, 1, 2, 3, 4, 5, 6, 9, 12, 15, 18, 21, 22, 23, 24]
+EARLY_BANDS = 6  # up to 6:00, where the hours can also be the end of the day before
 
 # Resolução SMTR 3529/2022 defines SN, SV, SP and SR; 3756/2024 defines LECD.
 # No official meaning was found for ESP: its only line, ESP01, is a direct BRT service.
@@ -124,24 +133,25 @@ def download_gtfs():
 
 
 def download_plans():
-    """Return the weekday departures of every line in the operating plans."""
-    departures = {}
+    """Return the departures of every line in the operating plans, by kind of day."""
+    departures = {day: {} for day in DAYS}
     for start, url in PLANS.items():
         path = RAW / f"plan-{start}.pdf"
         with urlopen(url, timeout=120) as response:
             path.write_bytes(response.read())
-        pages = PdfReader(path).pages
-        departures |= read_plan("\n".join(page.extract_text() for page in pages))
+        text = "\n".join(page.extract_text() for page in PdfReader(path).pages)
+        for day in DAYS:
+            departures[day] |= read_plan(text, day)
     return departures
 
 
-def read_plan(text):
-    """Return the departures in each time band, by line and direction, on weekdays."""
+def read_plan(text, day="U"):
+    """Return the departures in each time band, by line and direction, on a kind of day."""
 
     def number(value):
         return float(value.replace(".", "").replace(",", "."))
 
-    departures = {}
+    tables = defaultdict(list)
     row = r"(\S+) .+? (Ida|Volta|Circular) ([\d.]+) (\d.*)"
     for line in text.splitlines():
         found = re.fullmatch(row, " ".join(line.split()))
@@ -155,15 +165,17 @@ def read_plan(text):
             kilometers, [number(value) for value in distances], rtol=0, atol=0.1
         ):
             raise ValueError(f"Unexpected numbers in the plan: {line}")
-        # The same line appears again for Saturdays, Sundays and holidays.
-        departures.setdefault((code, "1" if way == "Volta" else "0"), trips)
-    if not departures:
+        tables[code, "1" if way == "Volta" else "0"].append(trips)
+    if not tables:
         raise ValueError("No line was found in the plan")
-    return departures
+    # With a table missing, a line would get the hours of another kind of day.
+    if day != "U" and any(len(rows) < PLAN_TABLES for rows in tables.values()):
+        raise ValueError("A line is not in every table of the plan")
+    return {line: rows[DAYS.index(day)] for line, rows in tables.items()}
 
 
 def read_gtfs(path):
-    """Return the June lines, their weekday trips, stop sequences, hours and stops."""
+    """Return the June lines, their trips by kind of day, stop sequences and hours."""
     with ZipFile(path) as archive:
 
         def table(name, **options):
@@ -171,9 +183,12 @@ def read_gtfs(path):
                 return pd.read_csv(file, dtype=str, keep_default_na=False, **options)
 
         lines = table("routes").rename(columns={"route_short_name": "code"})
-        calendar = table("calendar").query("monday == '1'")
+        calendar = table("calendar").set_index("service_id")
         trips = table("trips").merge(lines[["route_id", "code"]], on="route_id")
-        trips = trips[trips["service_id"].isin(calendar["service_id"])]
+        flags = calendar[["monday", "saturday", "sunday"]].set_axis([*DAYS], axis=1)
+        if not (flags.astype(int).sum(axis=1) == 1).all():
+            raise ValueError("A service runs on more than one kind of day")
+        trips["day"] = trips["service_id"].map(flags.idxmax(axis=1))
         columns = ["trip_id", "stop_sequence", "stop_id", "departure_time"]
         columns += ["shape_dist_traveled"]
         times = table("stop_times", usecols=columns)
@@ -374,18 +389,13 @@ def stop_sequences(patterns, meters, stops, current_stops, current_paths):
 
 
 def windows(spans):
-    """Join spans of minutes into daily windows. One may cross midnight."""
-    running = {minute % DAY_MIN for start, end in spans for minute in range(start, end)}
-    if len(running) == DAY_MIN:
-        return [(0, DAY_MIN)]
+    """Join spans of minutes that touch or overlap into windows."""
     found = []
-    for start in sorted(running):
-        if (start - 1) % DAY_MIN in running:
-            continue
-        end = start
-        while end % DAY_MIN in running:
-            end += 1
-        found.append((start, end % DAY_MIN))
+    for start, end in sorted(spans):
+        if found and start <= found[-1][1]:
+            found[-1][1] = max(found[-1][1], end)
+        else:
+            found.append([start, end])
     return found
 
 
@@ -400,78 +410,85 @@ def departure_windows(departures):
     return found
 
 
-def length(window):
-    start, end = window
-    return DAY_MIN if window == (0, DAY_MIN) else (end - start) % DAY_MIN
-
-
 def join(windows):
-    """Join windows up to an hour apart, also across midnight."""
+    """Join windows up to an hour apart."""
     joined = []
-    for window in sorted(windows):
-        start, end = window[0], window[0] + length(window)
+    for start, end in sorted(windows):
         if joined and start - joined[-1][1] <= MAX_GAP_MIN:
             joined[-1][1] = max(joined[-1][1], end)
         else:
             joined.append([start, end])
-
-    def reaches_the_next_day():
-        return joined[0][0] + DAY_MIN - joined[-1][1] <= MAX_GAP_MIN
-
-    while len(joined) > 1 and reaches_the_next_day():
-        _, end = joined.pop(0)
-        joined[-1][1] = max(joined[-1][1], end + DAY_MIN)
-    if reaches_the_next_day():
-        return [(0, DAY_MIN)]
-    return [(start, end % DAY_MIN) for start, end in joined]
+    return [tuple(window) for window in joined]
 
 
 def update_hours(june, departures):
-    """Correct the June windows with the departures of each time band in the plan."""
-    split = []
-    for start, end in june:
-        if start <= end:
-            split.append((start, end))
-        else:  # crosses midnight, or ends exactly then
-            split += [(start, DAY_MIN)] + ([(0, end)] if end else [])
-    found = []
-    for start, end, count in zip(PLAN_BANDS, PLAN_BANDS[1:], departures):
-        if not count:
-            continue
-        start, end = start * 60, end * 60
-        kept = [
+    """Correct the June windows with the departures of each time band in the plan.
+
+    Minutes count from the start of the day, and go past 24:00 after midnight.
+    """
+
+    def june_hours(start, end):
+        return [
             (max(start, first), min(end, last))
-            for first, last in split
+            for first, last in june
             if max(start, first) < min(end, last) or start <= first == last < end
         ]
+
+    found = []
+    for band, count in enumerate(departures):
+        if not count:
+            continue
+        start, end = (hour * 60 for hour in PLAN_BANDS[band : band + 2])
+        kept = june_hours(start, end)
+        if band < EARLY_BANDS:
+            late = start + DAY_MIN, end + DAY_MIN
+            after_midnight = june_hours(*late)
+            # Does the day start here, and does the bus go on from the night before?
+            starts_the_day = all(departures[band : EARLY_BANDS + 1])
+            goes_on = departures[-1] and all(departures[: band + 1])
+            if starts_the_day and not goes_on:
+                # After a gap in the night, these are the first of the day, not the last.
+                after_midnight = [
+                    (first - DAY_MIN, last - DAY_MIN) for first, last in after_midnight
+                ]
+            kept += after_midnight
+            runs_late = any(last > DAY_MIN for _, last in june)
+            if not starts_the_day or (goes_on and runs_late):
+                start, end = late
         found += kept or [(start, end)]
-    return join(found) if found else []
+    return join(found)
 
 
 def line_hours(patterns, trips, frequencies, departures, june_only):
-    """List when each stop pattern leaves its first stop on weekdays.
+    """List when each stop pattern leaves its first stop, by kind of day.
 
     The June hours are corrected with the operating plans, except for the lines that the
     plans never cover (`june_only`). Other lines missing from the plans are left out.
     """
     rows = []
     spans = frequencies.groupby("trip_id")[["start", "end"]].agg(list)
-    trips = trips.join(spans).groupby(["code", "direction_id", "stops"])
-    for key, pattern in patterns.items():
-        group = trips.get_group(key)
-        timed = group.dropna(subset="start")
-        if timed.empty:  # trips with fixed times
+    trips = trips.join(spans)
+    by_pattern = dict(list(trips.groupby(["code", "direction_id", "stops", "day"])))
+    june = set(trips.groupby(["code", "direction_id", "day"]).groups)
+    for (key, pattern), day in product(patterns.items(), DAYS):
+        group = by_pattern.get((*key, day))
+        if group is None:
+            # On this day June has only other stops, or no bus at all.
+            if (*key[:2], day) in june or (*key, "U") not in by_pattern:
+                continue
+            found = []
+        elif (timed := group.dropna(subset="start")).empty:  # trips with fixed times
             found = departure_windows(group["departure"])
         elif len(timed) < len(group):
             raise ValueError(f"{key[:2]} mixes frequencies and fixed times")
         else:
             found = windows(zip(timed["start"].explode(), timed["end"].explode()))
         if key[0] not in june_only:
-            found = update_hours(found, departures.get(key[:2], []))
+            found = update_hours(found, departures[day].get(key[:2], []))
         for start, end in found:
             clock = [f"{time // 60:02}:{time % 60:02}" for time in (start, end)]
-            rows.append((*key[:2], pattern, *clock))
-    columns = ["code", "direction", "pattern", "start", "end"]
+            rows.append((*key[:2], pattern, day, *clock))
+    columns = ["code", "direction", "pattern", "day", "start", "end"]
     return pd.DataFrame(rows, columns=columns)
 
 
@@ -495,10 +512,14 @@ def main():
     current = dict(zip(paths["servico"], paths["descricao"]))
     weekday_paths = paths[paths["tipo_dia"] == "U"]
     current_paths = paths_by_direction(weekday_paths, "servico", "direcao")
+    weekday_trips = trips[trips["day"] == "U"]
     pairs = match_codes(june, current)
-    swapped = trips["code"].isin(swapped_directions(trips, weekday_paths, pairs))
+    swapped = trips["code"].isin(
+        swapped_directions(weekday_trips, weekday_paths, pairs)
+    )
     trips.loc[swapped, "direction_id"] = trips["direction_id"].map({"0": "1", "1": "0"})
-    june_paths = paths_by_direction(trips, "code", "direction_id")
+    weekday_trips = trips[trips["day"] == "U"]
+    june_paths = paths_by_direction(weekday_trips, "code", "direction_id")
     report = compare(june, current, pairs, june_paths, current_paths)
     report.to_csv(PUBLISHED / "divergence.csv", index=False)
 
@@ -544,8 +565,10 @@ def main():
         for key, number in patterns.items()
         if key[0] in running and (status.get(key[0]) == "same" or key in measured)
     }
+    # Some lines take other streets, with other stops, on Sundays.
+    all_paths = paths_by_direction(paths, "code", "direction")
     sequences = stop_sequences(
-        in_search, meters | measured, stops, current_stops, current_paths
+        in_search, meters | measured, stops, current_stops, all_paths
     )
     sequences.to_csv(PUBLISHED / "line_stops.csv", index=False)
 
@@ -584,12 +607,12 @@ def main():
                 stops_date,
             ),
             "line_stops.csv": gtfs_source(
-                "Só dias úteis e linhas que mantêm as paradas de junho; distâncias das "
+                "Só linhas que mantêm as paradas de junho; distâncias das "
                 "linhas com caminho alterado medidas em lines.geojson"
             ),
             "line_hours.csv": gtfs_source(
-                "Só dias úteis; faixas de partida reunidas e corrigidas com as partidas "
-                "por faixa de horário dos planos operacionais"
+                "Horários de dia útil, sábado e domingo; faixas de partida reunidas e "
+                "corrigidas com as partidas por faixa de horário dos planos operacionais"
             )
             | {
                 "plans": [

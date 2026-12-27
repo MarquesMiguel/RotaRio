@@ -48,6 +48,16 @@ def line(code, *lists, path=None, direction=0, **properties):
     return {"lists": lists, "path": path, "properties": properties}
 
 
+def by_day(start, end):
+    """Write one window as in line_hours.csv, on weekdays. It may end on the next day."""
+    if end < start:
+        end = f"{int(end[:2]) + 24}{end[2:]}"
+    return ["U", start, end]
+
+
+WEEKDAYS = ("U", "U", "U")  # the day before, the day of the trip and the day after
+
+
 def build(folder, *lines):
     stops, line_stops, line_hours, features = {}, [], [], []
     for item in lines:
@@ -57,7 +67,7 @@ def build(folder, *lines):
             for sequence, (x, meters) in enumerate(trip, start=1):
                 stops[x] = [f"s{x}", f"Stop {x}", *place(x), True]
                 line_stops.append([*key, sequence, f"s{x}", meters])
-            line_hours += [[*key, *window] for window in windows]
+            line_hours += [[*key, *by_day(*window)] for window in windows]
         path = [place(x)[::-1] for x in item["path"]]
         geometry = {"type": "LineString", "coordinates": path}
         features.append(
@@ -69,7 +79,7 @@ def build(folder, *lines):
         "stops.csv": [["stop_id", "name", "lat", "lon", "in_current_layer"]]
         + list(stops.values()),
         "line_stops.csv": [[*key, "sequence", "stop_id", "meters"], *line_stops],
-        "line_hours.csv": [[*key, "start", "end"], *line_hours],
+        "line_hours.csv": [[*key, "day", "start", "end"], *line_hours],
     }
     for name, rows in tables.items():
         with (folder / name).open("w", newline="", encoding="utf-8") as file:
@@ -80,7 +90,7 @@ def build(folder, *lines):
 
 
 def find(folder, *lines, to=5000, time="10:00"):
-    return search(build(folder, *lines), place(0), place(to), time)
+    return search(build(folder, *lines), place(0), place(to), time, WEEKDAYS)
 
 
 def names(result):
@@ -398,6 +408,7 @@ CANDELARIA = (-22.90085, -43.17779)
 CENTRAL = (-22.90355, -43.19142)
 NITEROI = (-22.89396, -43.12406)
 TREZE_DE_MAIO = (-22.90899, -43.17668)
+A_TUESDAY = "2026-12-29"
 
 
 @pytest.fixture(scope="module")
@@ -409,7 +420,7 @@ def client():
 def post(client, origin, destination, time):
     points = {"origin": origin, "destination": destination}
     body = {key: {"lat": lat, "lon": lon} for key, (lat, lon) in points.items()}
-    return client.post("/search", json=body | {"time": time})
+    return client.post("/search", json=body | {"date": A_TUESDAY, "time": time})
 
 
 def found_lines(client, origin, destination, time):
@@ -613,6 +624,7 @@ def test_route_follows_the_direction_of_the_trip(
         line("100", there, destination="Centro"),
         line("100", back, destination="Bairro", direction=1),
     )
-    [found] = search(network, place(origin), place(to), "10:00")["lines"]
+    ends = place(origin), place(to)
+    [found] = search(network, *ends, "10:00", WEEKDAYS)["lines"]
     assert found["destination"] == headsign
     assert_route(found, *corners)

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { cityPlaces, expand, photonPlaces, rioNow } from "../published/places.js";
+import { cityPlaces, describeDay, expand, photonPlaces, rioNow } from "../published/places.js";
 
 const candidate = (address, Addr_type, StAddr, Nbrhd, y, x) => ({
   address,
@@ -85,9 +85,21 @@ test("places in other cities are left out", () => {
   assert.deepEqual(places.map(({ lat, lon }) => [lat, lon]), [[-22.971974, -43.1842997]]);
 });
 
-test("the time and the weekend are Rio's, not the device's", () => {
-  // Worked out by hand: Rio is 3 hours behind UTC, and 2026-12-25 was a Friday.
-  assert.deepEqual(rioNow(new Date("2026-12-27T02:30Z")), { time: "23:30", weekend: "sábado" });
-  assert.deepEqual(rioNow(new Date("2026-12-28T02:59Z")), { time: "23:59", weekend: "domingo" });
-  assert.deepEqual(rioNow(new Date("2026-12-28T03:00Z")), { time: "00:00", weekend: "" });
+test("the time and the date are Rio's, not the device's", () => {
+  // Worked out by hand: Rio is 3 hours behind UTC.
+  assert.deepEqual(rioNow(new Date("2026-12-27T02:30Z")), { time: "23:30", date: "2026-12-26" });
+  assert.deepEqual(rioNow(new Date("2026-12-28T02:59Z")), { time: "23:59", date: "2026-12-27" });
+  assert.deepEqual(rioNow(new Date("2026-12-28T03:00Z")), { time: "00:00", date: "2026-12-28" });
+});
+
+test("the page says which hours it uses", () => {
+  // A holiday has the hours of a Sunday, approved by the maintainer.
+  const plain = { hours: "dia útil", holiday: "", optional: false, night_of: "" };
+  assert.equal(describeDay(plain, "28/12/2026"), "Usando os horários de dia útil (28/12/2026).");
+  assert.match(
+    describeDay({ ...plain, hours: "domingo", holiday: "Natal" }, "25/12/2026"),
+    /^Usando os horários de domingo: 25\/12\/2026 é feriado \(Natal\)\./,
+  );
+  assert.match(describeDay({ ...plain, night_of: "domingo" }, "28/12/2026"), /noite anterior.*domingo/);
+  assert.match(describeDay({ ...plain, optional: true }, "31/12/2026"), /ponto facultativo/);
 });
