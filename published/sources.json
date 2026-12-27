@@ -82,5 +82,25 @@
     "retrieved": "2026-12-26",
     "changes": "Comparação com lines.geojson",
     "data_date": "2026-06-10"
+  },
+  "exposure.csv": {
+    "name": "API Fogo Cruzado",
+    "url": "https://api.fogocruzado.org.br/",
+    "credit": "Instituto Fogo Cruzado",
+    "license": "uso livre, com citação da fonte",
+    "license_url": "https://api.fogocruzado.org.br/sign-up",
+    "retrieved": "2026-12-25",
+    "changes": "Registros desde 2018 somados por hexágono, com peso maior para os recentes e parte do peso para os vizinhos; valores arredondados",
+    "data_date": "2026-12-25"
+  },
+  "exposure.geojson": {
+    "name": "API Fogo Cruzado",
+    "url": "https://api.fogocruzado.org.br/",
+    "credit": "Instituto Fogo Cruzado",
+    "license": "uso livre, com citação da fonte",
+    "license_url": "https://api.fogocruzado.org.br/sign-up",
+    "retrieved": "2026-12-25",
+    "changes": "Registros desde 2018 somados por hexágono, com peso maior para os recentes e parte do peso para os vizinhos; valores arredondados",
+    "data_date": "2026-12-25"
   }
 }

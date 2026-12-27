@@ -12,17 +12,24 @@
   * { box-sizing: border-box; }
   body { margin: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column;
     font: 16px/1.4 system-ui, sans-serif; color: #1c2733; background: #fff; }
+  #view { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
   #map { flex: 1; min-height: 0; }
+  #notice { display: flex; flex-direction: column; gap: 4px; padding: 6px 12px; background: #f2f5f8;
+    border-bottom: 1px solid #c9d1d9; }
+  #notice p { font-size: .75rem; line-height: 1.3; }
+  #scale span { display: inline-block; margin-right: 12px; }
+  #scale i { display: inline-block; width: 14px; height: 12px; margin-right: 5px; vertical-align: -1px;
+    border: 1px solid #6b7785; }
   .leaflet-tile-pane { filter: grayscale(1); }
   .leaflet-container .leaflet-control-attribution { font-size: 11px; line-height: 1.3; background: rgb(255 255 255 / .9); }
-  #panel { height: 42%; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 0;
+  #panel { height: 40%; display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 0;
     border-bottom: 1px solid #c9d1d9; }
   h1 { margin: 0; font-size: 1.1rem; }
   label { display: flex; align-items: center; gap: 8px; }
   input { flex: 1; min-width: 0; padding: 9px; font: inherit; border: 1px solid #6b7785; border-radius: 6px; }
   p { margin: 0; font-size: .9rem; }
   /* The form is taller than the panel on a phone, so the whole panel scrolls. */
-  #panel.trip { height: 50%; overflow-y: auto; }
+  #panel.trip { overflow-y: auto; }
   #panel.trip ul { flex: none; overflow: visible; }
   #tabs, form { display: flex; gap: 8px; }
   #tabs button { flex: 1; min-height: 44px; border: 1px solid #6b7785; border-radius: 6px; }
@@ -66,7 +73,7 @@
 <body>
 <main id="panel" class="trip">
   <h1>RotaRio · Linhas de ônibus do Rio</h1>
-  <p class="note">Versão de teste. Site não oficial, sem vínculo com a Prefeitura. Confirme a linha e o horário antes de sair.</p>
+  <p class="note">Versão de teste. Confirme a linha e o horário antes de sair.</p>
   <div id="tabs" role="group" aria-label="Tipo de busca">
     <button id="show-trip" type="button" aria-pressed="true">Trajeto</button>
     <button id="show-lines" type="button" aria-pressed="false">Linhas</button>
@@ -97,7 +104,13 @@
   <p id="extra"></p>
   <p id="credits"></p>
 </main>
-<div id="map" role="region" aria-label="Mapa das linhas de ônibus"></div>
+<div id="view">
+  <aside id="notice" aria-label="Sobre a exposição registrada">
+    <p>Este mapa mostra tiroteios registrados, não todos os que ocorreram. Ele não indica se um trajeto é seguro nem prevê o que vai acontecer. Este site não é oficial e não tem vínculo com o Fogo Cruzado ou a Prefeitura.</p>
+    <p id="scale"></p>
+  </aside>
+  <div id="map" role="region" aria-label="Mapa das linhas de ônibus e da exposição registrada"></div>
+</div>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
   integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
@@ -115,6 +128,16 @@ const DIRECTION_STYLES = [
 const SHORTEST_COLOR = "#ffc400";
 // No red or green: they would look like "dangerous" and "safe".
 const ROUTE_COLORS = ["#1f6fd6", "#c2338f", "#8a5a2b", "#0097c4", "#7a3fb0", "#475569"];
+// One color, from light to dark, that no line uses. These bands compare places in the city;
+// they are not the ones that compare the lines of a search.
+const EXPOSURE_COLOR = "75 63 114";
+const EXPOSURE_BANDS = [
+  { label: "sem registro desde 2018 ou fora da cidade", opacity: 0 },
+  { label: "abaixo da média", opacity: 0.18 },
+  { label: "1 a 3 vezes a média", opacity: 0.36 },
+  { label: "3 vezes ou mais", opacity: 0.58 },
+];
+const exposureColor = (band) => `rgb(${EXPOSURE_COLOR} / ${EXPOSURE_BANDS[band].opacity})`;
 const OUTLINE_COLOR = "#1c2733";
 const BACKGROUND_STYLE = { stroke: true, color: "#6b7785", weight: 1, opacity: 0.4 };
 const TAP_PX = 15;
@@ -159,10 +182,16 @@ function credit(label, source) {
   return text.outerHTML;
 }
 
+/** The map is small on a phone: the full credits are in the panel. */
+const shortCredit = (label, { url, license, license_url, data_date }) =>
+  `<a href="${url}">${label}</a> (<a href="${license_url}">${license}</a>), dados de ${day(data_date)}`;
+
 function showCredits(sources) {
   const plans = sources["line_hours.csv"].plans.map((plan) => day(plan.data_date)).join(" e ");
   const city = "https://pgeo3.rio.rj.gov.br/arcgis/rest/services/Geocode/Geocode_composto_SIURB/GeocodeServer";
   $("credits").innerHTML = [
+    credit("Tiroteios registrados", sources["exposure.geojson"]),
+    credit("Linhas", sources["lines.geojson"]),
     credit("Paradas", sources["stops.csv"]),
     credit("Ordem das paradas", sources["line_stops.csv"]),
     credit("Horários", sources["line_hours.csv"]),
@@ -172,6 +201,20 @@ function showCredits(sources) {
       Se você pedir, também <a href="https://photon.komoot.io/">Photon</a>, com dados do
       <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>.`,
   ].join(" ");
+}
+
+/** Explain the colors of the hexagons. */
+function showScale() {
+  $("scale").append(
+    "Exposição registrada, comparada à média da cidade: ",
+    ...EXPOSURE_BANDS.map(({ label }, band) => {
+      const color = element("i");
+      color.style.background = exposureColor(band);
+      const item = element("span");
+      item.append(color, label);
+      return item;
+    }),
+  );
 }
 
 function distance(meters) {
@@ -238,12 +281,14 @@ async function start() {
     await Promise.all([import("./lines.js"), import("./places.js")]);
   const map = L.map("map", { preferCanvas: true, zoomControl: false });
   L.control.zoom({ zoomInTitle: "Aproximar", zoomOutTitle: "Afastar" }).addTo(map);
-  const [data, sources] = await Promise.all([load("lines.geojson"), load("sources.json")]);
+  const [data, exposure, sources] = await Promise.all(
+    ["lines.geojson", "exposure.geojson", "sources.json"].map(load),
+  );
 
   const layers = new Map();
   const network = L.geoJSON(data, {
     interactive: false, // taps are handled by the map, to list every line on the street
-    attribution: credit("Linhas", sources["lines.geojson"]),
+    attribution: shortCredit("Linhas: SMTR", sources["lines.geojson"]),
     onEachFeature: (path, layer) => layers.set(path, layer),
   });
   map.fitBounds(network.getBounds());
@@ -252,8 +297,18 @@ async function start() {
     attribution:
       'Mapa: © colaboradores do <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
   }).addTo(map);
+  map.createPane("exposure").style.zIndex = 300; // above the background map, below the lines
+  L.geoJSON(exposure, {
+    pane: "exposure",
+    interactive: false,
+    attribution: shortCredit("Tiroteios registrados: Instituto Fogo Cruzado", sources["exposure.geojson"]),
+    style: ({ properties: { band } }) => ({
+      stroke: false, fillColor: exposureColor(band), fillOpacity: 1,
+    }),
+  }).addTo(map);
   network.addTo(map);
 
+  showScale();
   showCredits(sources);
 
   const lines = groupLines(data.features);

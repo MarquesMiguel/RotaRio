@@ -2,10 +2,14 @@
 
 The rules and weights were chosen and tested in notebooks/data_check.ipynb. A record is
 not the same as an occurrence, and the result is not the chance of being shot.
+
+With the shootings downloaded, update the files of the site with:
+uv run python -m rotario.risk
 """
 
 import json
 from collections import defaultdict
+from datetime import date
 from itertools import count
 from math import exp
 
@@ -13,8 +17,9 @@ import geopandas as gpd
 import h3
 import numpy as np
 import pandas as pd
+from shapely.geometry import shape
 
-from rotario.published import METRIC_CRS
+from rotario.published import METRIC_CRS, PUBLISHED, RAW, save_sources
 
 LEVEL = 9  # H3 hexagons, about 200 m on each side
 START = "2018-01-01"  # before it, many records have no real time
@@ -27,6 +32,11 @@ HALF_LIFE_DAYS = 2 * 365.25
 SPREAD = 0.3
 RING_PULL = [exp(-(ring**2) / 2 / 2**2) for ring in range(7)]
 EVEN = 0.02
+
+FILE = RAW / "shootings-2026-12-25T232045.json"
+# With exact values, the date of a record alone in its hexagon could be worked out.
+LOWEST = 0.1
+MAP_LIMITS = [1, 3]  # times the city's average
 
 
 def load(path):
@@ -122,3 +132,53 @@ def exposure(records, cells, as_of):
 
     city = pd.Series(total).reindex(cells, fill_value=0)
     return (1 - EVEN) * city / city.sum() + EVEN / len(cells)
+
+
+def times_average(shares):
+    """Return the exposure as times the city's average, rounded to be public."""
+    return (shares / shares.mean()).round(1).clip(lower=LOWEST)
+
+
+def map_bands(values, counts):
+    """Return the band, 1 to 3, of each hexagon with a color on the map.
+
+    The ones left out have no records and are below the city's average.
+    """
+    bands = 1 + sum((values >= limit).astype(int) for limit in MAP_LIMITS)
+    return bands[(bands > 1) | (counts > 0)]
+
+
+def main():
+    boundary = gpd.read_file(PUBLISHED / "municipality.geojson").to_crs(METRIC_CRS)
+    boundary = boundary.union_all()
+    updated = pd.to_datetime(
+        FILE.stem.removeprefix("shootings-"), format="%Y-%m-%dT%H%M%S"
+    )
+    records = select(load(FILE), boundary)
+    cells = city_cells(records, boundary)
+    values = times_average(exposure(records, cells, updated))
+    values.rename_axis("cell").rename("exposure").to_csv(PUBLISHED / "exposure.csv")
+
+    # One outline for each band: the map does not tell the hexagons apart.
+    bands = map_bands(values, simple_count(records, cells))
+    groups = bands.groupby(bands).groups
+    outlines = [shape(h3.cells_to_h3shape(list(group))) for group in groups.values()]
+    layer = gpd.GeoDataFrame({"band": list(groups)}, geometry=outlines, crs=4326)
+    layer.to_file(PUBLISHED / "exposure.geojson", COORDINATE_PRECISION=5)
+
+    entry = {
+        "name": "API Fogo Cruzado",
+        "url": "https://api.fogocruzado.org.br/",
+        "credit": "Instituto Fogo Cruzado",
+        "license": "uso livre, com citação da fonte",
+        "license_url": "https://api.fogocruzado.org.br/sign-up",
+        "retrieved": date.fromtimestamp(FILE.stat().st_mtime).isoformat(),
+        "changes": "Registros desde 2018 somados por hexágono, com peso maior para os "
+        "recentes e parte do peso para os vizinhos; valores arredondados",
+        "data_date": updated.date().isoformat(),
+    }
+    save_sources({"exposure.csv": entry, "exposure.geojson": entry})
+
+
+if __name__ == "__main__":
+    main()
