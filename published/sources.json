@@ -15,7 +15,7 @@
     "license": "CC BY 4.0",
     "license_url": "https://creativecommons.org/licenses/by/4.0/",
     "retrieved": "2026-12-25",
-    "changes": "Contornos simplificados"
+    "changes": "Contornos simplificados; na página, só o nome e um ponto de cada bairro"
   },
   "lines.geojson": {
     "name": "Itinerários de Serviços de Ônibus Regulares",

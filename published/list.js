@@ -4,7 +4,7 @@ import { $, day, distance, element, stopName, stroke } from "./dom.js";
 import { describeDay } from "./places.js";
 import { isTrip, trip } from "./trip.js";
 
-export const HINT = "Digite um endereço ou toque no mapa.";
+export const HINT = "Digite um bairro, uma parada ou um endereço, ou toque no mapa.";
 
 let message = [[], HINT]; // what showItems shows in the tab "Trajeto"
 

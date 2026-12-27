@@ -2,9 +2,12 @@
 // The answers are real ones for public places, recorded on 2026-12-26 and shortened.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { cityPlaces, describeDay, expand, photonPlaces, rioNow } from "../published/places.js";
+import {
+  cityPlaces, describeDay, expand, namedPlaces, photonPlaces, rioNow,
+} from "../published/places.js";
 
 const candidate = (address, Addr_type, StAddr, Nbrhd, y, x) => ({
   address,
@@ -102,4 +105,77 @@ test("the page says which hours it uses", () => {
   );
   assert.match(describeDay({ ...plain, night_of: "domingo" }, "28/12/2026"), /noite anterior.*domingo/);
   assert.match(describeDay({ ...plain, optional: true }, "31/12/2026"), /ponto facultativo/);
+});
+
+// Places found by name. The cases were approved by the maintainer on 2026-12-27. The
+// expected results come from the city's neighborhood limits and the SMTR bus stop layer.
+const NAMES = JSON.parse(readFileSync(new URL("../published/names.json", import.meta.url)));
+const found = (text) => namedPlaces(text, NAMES).places;
+const inNeighborhood = (name) => `parada no bairro ${name}`;
+
+test("accents and capitals do not matter, and the neighborhood comes first", () => {
+  const places = found("Maracanã");
+  assert.deepEqual(places.map(({ name, area }) => [name, area]), [
+    ["Maracanã", "bairro"],
+    ["Maracanã", inNeighborhood("Tijuca")],
+    ["Maracanã - Acesso Leste", inNeighborhood("Maracanã")],
+    ["Maracanã - Acesso Sul", inNeighborhood("Maracanã")],
+  ]);
+  assert.match(places[0].note, /^Ponto aproximado do bairro\./);
+  assert.deepEqual(found("maracana"), places);
+  assert.deepEqual(found("MARACANÃ"), places);
+});
+
+test("a street with the name of a neighborhood is not taken for it", () => {
+  assert.deepEqual(found("Avenida Maracanã"), []);
+});
+
+test("a stop is found with its neighborhood", () => {
+  const places = found("uerj");
+  assert.deepEqual(places.map(({ name, area }) => [name, area]), [
+    ["UERJ", inNeighborhood("Maracanã")],
+  ]);
+});
+
+test("stops with the same name in different neighborhoods are separate places", () => {
+  const areas = found("Santo Antônio").slice(0, 4).map(({ area }) => area);
+  assert.deepEqual(
+    areas.sort(),
+    ["Benfica", "Jacarezinho", "Sepetiba", "Vasco da Gama"].map(inNeighborhood),
+  );
+});
+
+test("neighborhoods with the same name come before any stop", () => {
+  const places = found("Freguesia").slice(0, 2);
+  assert.deepEqual(places.map(({ name, area }) => [name, area]), [
+    ["Freguesia (Ilha)", "bairro"],
+    ["Freguesia (Jacarepaguá)", "bairro"],
+  ]);
+});
+
+test("a stop far from the well-known place of that name says where it is", () => {
+  // The well-known Praça Quinze is in Centro. The only stop with this name is not.
+  assert.deepEqual(
+    found("Praça Quinze de Novembro").map(({ area }) => area),
+    [inNeighborhood("Marechal Hermes")],
+  );
+});
+
+test("an address with a number is not looked for in the names", () => {
+  assert.deepEqual(found("Rua Conde de Bonfim, 100"), []);
+});
+
+test("part of a name is enough", () => {
+  const [first] = found("maraca");
+  assert.deepEqual([first.name, first.area], ["Maracanã", "bairro"]);
+});
+
+test("the whole name comes before longer ones", () => {
+  const names = found("mare").map(({ name }) => name);
+  assert.equal(names[0], "Maré");
+  assert.ok(names.indexOf("Marechal Hermes") > 0);
+});
+
+test("a text in no name finds nothing", () => {
+  assert.deepEqual(found("xyzabc"), []);
 });
