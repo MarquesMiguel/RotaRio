@@ -13,7 +13,8 @@ from test_search_spec import CARIOCA, SAENS_PENA, TRIP, assert_route, build, lin
 
 from rotario.api import app
 from rotario.days import day_type, days_around
-from rotario.lines import read_plan, update_hours
+from rotario.hours import update_hours
+from rotario.plans import read_plan
 from rotario.search import load_network, search
 
 # The day before, the day of the trip and the day after.

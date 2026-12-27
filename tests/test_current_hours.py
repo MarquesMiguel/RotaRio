@@ -11,7 +11,8 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 
-from rotario.lines import read_plan, update_hours
+from rotario.hours import update_hours
+from rotario.plans import read_plan
 from rotario.published import PUBLISHED
 from rotario.search import load_network, search
 
