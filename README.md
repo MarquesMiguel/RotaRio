@@ -381,7 +381,7 @@ The hours are kept apart for weekdays (`U`), Saturdays (`S`) and Sundays (`D`):
 - 2335 and 2338 take other streets, with other stops, on Sundays. LECD126 only runs on weekends and is not in the search.
 - 60 lines of the search are never in these plans and keep the June hours: BRT, executive lines, 67 and 68.
 - 635, 663, SP485 and SP635 were in the plan of 2026-12-05 but not in this one, so they are out of the search. They all serve Fundão, so they may only be suspended for the university holidays. No source was found for this.
-- To use a newer plan, change `PLANS` in `src/rotario/lines.py` and rebuild the data. If the format of the plan changes, the rebuild stops with an error.
+- To use a newer plan, change `PLANS` in `src/rotario/plans.py` and rebuild the data. If the format of the plan changes, the rebuild stops with an error.
 
 Known limits:
 

@@ -12,7 +12,7 @@ from shapely import LineString, Point
 from test_search_spec import DAY, SAENS_PENA, TRIP, find, found_lines, line, names
 
 from rotario.api import app
-from rotario.lines import positions_on_path
+from rotario.paths import positions_on_path
 from rotario.published import PUBLISHED
 
 STREET = LineString([(0, 0), (2000, 0)])

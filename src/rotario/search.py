@@ -11,7 +11,8 @@ from pyproj import Transformer
 from shapely import LineString, Point, get_coordinates
 from shapely.ops import substring
 
-from rotario.lines import DAY_MIN, MAX_GAP_MIN, NEAR_M, STEP_M, join
+from rotario.hours import DAY_MIN, MAX_GAP_MIN, join
+from rotario.paths import NEAR_M, STEP_M
 from rotario.published import METRIC_CRS
 
 SHORT_WALK_M = 400

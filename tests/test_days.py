@@ -13,7 +13,8 @@ from fastapi.testclient import TestClient
 
 from rotario.api import app
 from rotario.days import day_type
-from rotario.lines import read_plan, update_hours
+from rotario.hours import update_hours
+from rotario.plans import read_plan
 from rotario.published import METRIC_CRS, PUBLISHED
 from rotario.search import load_network
 

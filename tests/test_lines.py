@@ -5,7 +5,8 @@ import pandas as pd
 import pytest
 from shapely import LineString
 
-from rotario.lines import CHANGED_M, describe, off_path_m
+from rotario.lines import describe
+from rotario.paths import CHANGED_M, off_path_m
 from rotario.published import PUBLISHED
 
 

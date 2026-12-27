@@ -9,7 +9,7 @@ from math import ceil
 import h3
 import numpy as np
 
-from rotario.lines import STEP_M
+from rotario.paths import STEP_M
 from rotario.risk import LEVEL
 from rotario.search import WALK_WEIGHT, to_meters
 
