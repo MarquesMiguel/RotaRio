@@ -1,5 +1,5 @@
 # Two free services on Render: the page, always up, and the search API, which sleeps
-# when nobody uses it. How to publish: see README.md.
+# when nobody uses it. How to publish: see docs/TECHNICAL.md.
 services:
   - type: web
     name: rotario
