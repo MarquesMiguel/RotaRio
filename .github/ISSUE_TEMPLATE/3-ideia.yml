@@ -1,0 +1,21 @@
+name: Ideia
+description: Algo que deixaria o RotaRio melhor.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: O que falta ou atrapalha hoje?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Como você imagina a solução?
+      description: Pode deixar em branco se ainda não souber.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Quer ajudar a fazer?
+      options:
+        - label: Quero

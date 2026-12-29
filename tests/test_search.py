@@ -138,7 +138,7 @@ def test_health_answers_without_data():
 
 
 def test_answer_has_bands_but_no_exposure_values():
-    # Tijuca to Centro, the example of the README. Approved case 10.
+    # Tijuca to Centro, the example of docs/TECHNICAL.md. Approved case 10.
     body = {
         "origin": {"lat": -22.92452, "lon": -43.23257},
         "destination": {"lat": -22.90741, "lon": -43.17834},

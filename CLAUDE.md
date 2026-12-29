@@ -14,6 +14,7 @@ uv run pytest            # test
 ## Language
 
 - Code, comments, docs, commits and PRs in English. Website text in Portuguese.
+- Exception: the contribution guide, the code of conduct, the security text, the issue forms and the issues are in Portuguese, so that people who ride the bus can help without knowing English.
 - Reply in the language the person writes in. Use plain words, explain what you are doing and why, and ask before important decisions.
 
 ## Risk wording

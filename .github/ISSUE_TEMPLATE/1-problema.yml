@@ -1,0 +1,19 @@
+name: Algo não funcionou no site
+description: Um erro, um botão que não responde ou um texto confuso.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Esta página é pública. Não coloque seu endereço; use um lugar conhecido por perto.
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu?
+      description: Conte o que você fez, o que apareceu e o que você esperava. Se puder, junte uma imagem da tela, sem o seu endereço.
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Em qual aparelho e navegador?
+      placeholder: "Ex.: celular Android, Chrome"

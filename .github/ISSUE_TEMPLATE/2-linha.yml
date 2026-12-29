@@ -1,0 +1,35 @@
+name: Linha, parada ou horário errado
+description: O site diz uma coisa, e na rua é outra.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Esta página é pública. Não conte os horários em que você costuma pegar o ônibus, nem perto de onde mora.
+  - type: input
+    id: line
+    attributes:
+      label: Qual linha e qual sentido?
+      placeholder: "Ex.: 435, para o Leblon"
+    validations:
+      required: true
+  - type: textarea
+    id: difference
+    attributes:
+      label: O que o site mostra, e o que acontece na rua?
+    validations:
+      required: true
+  - type: dropdown
+    id: source
+    attributes:
+      label: Como você sabe?
+      options:
+        - Vi na rua
+        - Está em uma placa, um site ou um documento (coloque o link ou a foto abaixo)
+        - Alguém me contou
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Mais detalhes
+      description: O mês em que você viu, um link ou uma foto da placa, sem pessoas.
